@@ -164,7 +164,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
    설정: 구글 Apps Script 웹앱 URL을 아래에 붙여넣으세요.
    비워 두면 이 기기(브라우저)에만 저장되는 '미리보기 모드'로 동작합니다.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbxkV2yfDcs_vmodqq4t1MUMvqinbydUFjH1oWDdimbhqmbvYmemCE2S4TjesSkMnP6P/exec';
+const API_URL = '';
 
 /* ---------- 상태 ---------- */
 const S = { name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
@@ -267,27 +267,49 @@ function drawShelf(){
 $('#gName').value = localStorage.getItem('bc_last_name') || '';
 drawShelf();
 
-$('#gateForm').addEventListener('submit', async e=>{
-  e.preventDefault();
-  const name=$('#gName').value.trim().replace(/\s+/g,' '), pw=$('#gPw').value;
-  const btn=$('#gBtn'), err=$('#gErr'); err.textContent='';
-  btn.disabled=true; btn.textContent='입장 중…';
-  S.name=name; S.pw=pw;
-  let r = await api('login',{name,pw});
-  if(!r.ok && r.code==='NEW'){
-    if(confirm(`'${name}' 이름으로 처음 입장하시는군요.\n새로 등록할까요?\n(처음 비밀번호는 1111 입니다)`)){
-      r = await api('login',{name,pw,register:true});
-    } else { btn.disabled=false; btn.textContent='입장하기'; return; }
+/* 서버 미리 깨우기: 입력하는 동안 구글 서버를 준비시켜 입장 속도를 높여요 */
+let warmed=false;
+function warm(){ if(warmed||!API_URL) return; warmed=true; fetch(API_URL,{method:'POST',body:JSON.stringify({action:'ping'})}).catch(()=>{}); }
+warm();
+['gName','gPw'].forEach(id=>$('#'+id).addEventListener('focus',()=>{warmed=false;warm();},{once:true}));
+
+function showGate(msg){
+  S.ready=false;
+  $('#main').classList.add('hide'); $('#gate').classList.remove('hide');
+  $('#gErr').textContent=msg||''; $('#gBtn').disabled=false; $('#gBtn').textContent='입장하기';
+}
+
+/* 누르는 즉시 안으로 들어가고, 확인은 뒤에서 진행해요 */
+async function enter(name,pw,register){
+  S.name=name; S.pw=pw; S.ready=false;
+  $('#gate').classList.add('hide'); $('#main').classList.remove('hide');
+  $('#whoName').textContent=name+' 님';
+  buildNav();
+  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.remove('on'));
+  $('#content').innerHTML='<div class="empty" style="margin-top:40px">📚 책을 꽂는 중이에요…<br><small>처음에는 몇 초 걸릴 수 있어요</small></div>';
+  const r=await api('login',{name,pw,register});
+  if(!r.ok){
+    if(r.code==='NEW'){
+      showGate();
+      if(confirm(`'${name}' 이름으로 처음 입장하시는군요.\n새로 등록할까요?\n(처음 비밀번호는 1111 입니다)`)){ return enter(name,pw,true); }
+      return;
+    }
+    showGate(r.error||'입장하지 못했어요.'); return;
   }
-  btn.disabled=false; btn.textContent='입장하기';
-  if(!r.ok){ err.textContent=r.error||'입장하지 못했어요.'; return; }
-  S.name=r.name; loadBundle(r.data);
+  S.name=r.name; S.ready=true; loadBundle(r.data);
   localStorage.setItem('bc_last_name', S.name);
   $('#gPw').value='';
-  $('#gate').classList.add('hide'); $('#main').classList.remove('hide');
   $('#whoName').textContent=S.name+' 님';
-  buildNav(); go('intro');
+  go('intro');
   if(pw==='1111') setTimeout(()=>toast('비밀번호를 ⚙ 설정에서 바꿔 주세요 🙂'),600);
+}
+
+$('#gateForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const name=$('#gName').value.trim().replace(/\s+/g,' '), pw=$('#gPw').value;
+  $('#gErr').textContent='';
+  if(!name||!pw) return;
+  enter(name,pw,false);
 });
 
 function loadBundle(d){
@@ -296,7 +318,7 @@ function loadBundle(d){
 }
 
 function logout(){
-  S.name=S.pw=''; closeModal();
+  S.name=S.pw=''; S.ready=false; closeModal();
   $('#main').classList.add('hide'); $('#gate').classList.remove('hide');
   $('#gName').value=localStorage.getItem('bc_last_name')||''; $('#gPw').value='';
 }
@@ -310,6 +332,7 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('[data-tab]'); if(t) go(t.dataset.tab);
 });
 function go(tab){
+  if(!S.ready) return;
   S.tab=tab;
   document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   render(); window.scrollTo(0,0);
