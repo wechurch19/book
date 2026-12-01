@@ -46,6 +46,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn.ok{background:var(--ok)}
 .btn.ok:hover{background:#256a5a}
 .btn.sm{padding:8px 13px;font-size:14px}
+.alink{text-align:center;margin:10px 0 0;font-size:13px}.alink a{color:var(--sub);text-decoration:underline}
+.who-admin{background:var(--gold);color:#fff;font-size:12px;padding:2px 9px;border-radius:20px;margin-left:8px;font-family:'Noto Sans KR',sans-serif;letter-spacing:0}
+select.field{appearance:auto}
 .err{color:var(--red);font-size:14px;min-height:20px;margin:8px 0 0;text-align:center}
 
 /* ---------- 메인 ---------- */
@@ -135,13 +138,14 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
   <p class="gate-sub">함께 읽고, 함께 나누는 책 이야기</p>
   <div class="shelf-wrap" id="shelf"></div>
   <form class="gate-card" id="gateForm" autocomplete="off">
-    <label for="gName">이름</label>
-    <input id="gName" type="text" placeholder="이름을 입력하세요" maxlength="20" required>
-    <label for="gPw">비밀번호</label>
+    <div id="nameBox"><label for="gName">이름</label>
+    <input id="gName" type="text" placeholder="이름을 입력하세요" maxlength="20" required></div>
+    <label for="gPw" id="pwLabel">비밀번호</label>
     <input id="gPw" type="password" placeholder="비밀번호" inputmode="text" required>
-    <p class="hint">처음 비밀번호는 <b>1111</b> 입니다.<br>입장 후 <b style="letter-spacing:0">⚙ 설정</b>에서 바꿀 수 있어요.</p>
+    <p class="hint" id="gHint">처음 비밀번호는 <b>1111</b> 입니다.<br>입장 후 <b style="letter-spacing:0">⚙ 설정</b>에서 바꿀 수 있어요.</p>
     <button class="btn block" id="gBtn" type="submit">입장하기</button>
     <p class="err" id="gErr"></p>
+    <p class="alink"><a href="#" id="adminToggle">관리자 모드</a></p>
   </form>
 </section>
 
@@ -166,16 +170,17 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
    설정: 구글 Apps Script 웹앱 URL을 아래에 붙여넣으세요.
    비워 두면 이 기기(브라우저)에만 저장되는 '미리보기 모드'로 동작합니다.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbz3HCW3AfHax1IMqOTFUYfzZZHTiVV71Vje_0ZmqAGMQga2HjlOqQGdkrI85kYKIkJD/exec';
+const API_URL = '';
 
 /* ---------- 상태 ---------- */
-const S = { name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
+const S = { admin:false, adm:{members:[],intros:[],books:[]}, admUser:'', admKind:'alone', editIntro:false, name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
 const TABS = [
   {id:'intro',    label:'자기 소개', icon:'👤'},
   {id:'alone',    label:'혼자 읽기', icon:'📖'},
   {id:'together', label:'함께 읽기', icon:'👥'},
   {id:'manage',   label:'독서 관리', icon:'🗂'}
 ];
+const ADMIN_TABS=[{id:'aintro',label:'사용자 자기 소개',icon:'👤'},{id:'abooks',label:'읽은 책 보기',icon:'📚'}];
 const REC_TYPES = ['모임 회원','목회자','지인·가족','기타'];
 
 const $ = (s, r=document) => r.querySelector(s);
@@ -187,10 +192,10 @@ function fmtDate(s){ if(!s) return ''; const p=s.split('-'); return p.length===3
 async function api(action, payload){
   const body = Object.assign({action, name:S.name, pw:S.pw}, payload||{});
   if(!API_URL) return mockApi(body);
-  const tries = (action==='login') ? 2 : 1;      // 입장은 한 번 더 자동 재시도 (서버가 깨어나는 중일 수 있어요)
+  const tries = (action==='login'||action==='adminData') ? 2 : 1;      // 입장은 한 번 더 자동 재시도 (서버가 깨어나는 중일 수 있어요)
   let lastErr='';
   for(let i=0;i<tries;i++){
-    const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(), action==='login'?15000:30000);
+    const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(), (action==='login'||action==='adminData')?15000:30000);
     try{
       const r = await fetch(API_URL, {method:'POST', body:JSON.stringify(body), signal:ctl.signal});
       const txt = await r.text(); clearTimeout(t);
@@ -216,6 +221,12 @@ function mockApi(q){
     shared:d.books.filter(b=>b.share).map(b=>({name:b.owner,title:b.title,text:b.share,when:b.updated||''}))
   });
   return new Promise(res=>setTimeout(()=>{
+    if(q.action==='adminData'){
+      if(q.adminPw!=='7008') return res({ok:false,code:'ADM',error:'관리자 비밀번호가 맞지 않아요.'});
+      return res({ok:true,data:{members:Object.keys(d.members),
+        intros:Object.keys(d.intros).map(n=>({name:n,...d.intros[n]})),
+        books:d.books.filter(b=>b.done).map(b=>({owner:b.owner,...b}))}});
+    }
     if(q.action==='login'){
       if(!name) return res({ok:false,error:'이름을 입력해 주세요.'});
       if(!d.members[name]){
@@ -287,12 +298,12 @@ warm();
 function showGate(msg){
   S.ready=false;
   $('#main').classList.add('hide'); $('#gate').classList.remove('hide');
-  $('#gErr').textContent=msg||''; $('#gBtn').disabled=false; $('#gBtn').textContent='입장하기';
+  $('#gErr').textContent=msg||''; $('#gBtn').disabled=false; $('#gBtn').textContent=G.admin?'관리자 입장':'입장하기';
 }
 
 /* 누르는 즉시 안으로 들어가고, 확인은 뒤에서 진행해요 */
 async function enter(name,pw,register){
-  S.name=name; S.pw=pw; S.ready=false;
+  S.admin=false; S.name=name; S.pw=pw; S.ready=false;
   $('#gate').classList.add('hide'); $('#main').classList.remove('hide');
   $('#whoName').textContent=name+' 님';
   buildNav();
@@ -321,11 +332,41 @@ async function enter(name,pw,register){
   if(pw==='1111') setTimeout(()=>toast('비밀번호를 ⚙ 설정에서 바꿔 주세요 🙂'),600);
 }
 
+const G={admin:false};
+function gateMode(admin){
+  G.admin=admin;
+  $('#nameBox').classList.toggle('hide',admin); $('#gName').required=!admin;
+  $('#gHint').classList.toggle('hide',admin);
+  $('#pwLabel').textContent=admin?'관리자 비밀번호':'비밀번호';
+  $('#gPw').placeholder=admin?'관리자 비밀번호':'비밀번호'; $('#gPw').value='';
+  $('#gBtn').textContent=admin?'관리자 입장':'입장하기';
+  $('#adminToggle').textContent=admin?'← 일반 입장으로':'관리자 모드';
+  $('#gErr').textContent='';
+}
+$('#adminToggle').addEventListener('click',e=>{ e.preventDefault(); gateMode(!G.admin); });
+
+async function enterAdmin(pw){
+  S.admin=true; S.name=''; S.pw=''; S.ready=false;
+  $('#gate').classList.add('hide'); $('#main').classList.remove('hide');
+  $('#whoName').innerHTML='관리자<span class="who-admin">관리자 모드</span>';
+  buildNav();
+  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.remove('on'));
+  $('#content').innerHTML='<div class="empty" style="margin-top:40px">📚 불러오는 중이에요…<br><small>처음에는 몇 초 걸릴 수 있어요</small></div>';
+  let r;
+  try{ r=await api('adminData',{adminPw:pw}); }catch(err){ r={ok:false,error:'오류: '+err.message}; }
+  if(!r.ok){ S.admin=false; showGate(r.error||'입장하지 못했어요.'); return; }
+  S.adm=r.data; S.ready=true; S.admUser=''; S.admKind='alone';
+  $('#gPw').value='';
+  go('aintro');
+}
+
 $('#gateForm').addEventListener('submit', e=>{
   e.preventDefault();
-  const name=$('#gName').value.trim().replace(/\s+/g,' '), pw=$('#gPw').value;
-  $('#gErr').textContent='';
-  if(!name||!pw) return;
+  const pw=$('#gPw').value; $('#gErr').textContent='';
+  if(!pw) return;
+  if(G.admin){ enterAdmin(pw); return; }
+  const name=$('#gName').value.trim().replace(/\s+/g,' ');
+  if(!name) return;
   enter(name,pw,false);
 });
 
@@ -335,15 +376,16 @@ function loadBundle(d){
 }
 
 function logout(){
-  S.name=S.pw=''; S.ready=false; Q.failed=false; Q.fails=0; closeModal(); $('#sync').classList.add('hide');
+  S.name=S.pw=''; S.admin=false; S.editIntro=false; S.ready=false; Q.failed=false; Q.fails=0; closeModal(); $('#sync').classList.add('hide');
   $('#main').classList.add('hide'); $('#gate').classList.remove('hide');
-  $('#gName').value=localStorage.getItem('bc_last_name')||''; $('#gPw').value='';
+  gateMode(false); $('#gName').value=localStorage.getItem('bc_last_name')||''; $('#gPw').value='';
 }
 
 /* ---------- 내비게이션 ---------- */
 function buildNav(){
-  $('#nav').innerHTML=TABS.map(t=>`<button data-tab="${t.id}">${t.label}</button>`).join('');
-  $('#tabbar').innerHTML=TABS.map(t=>`<button data-tab="${t.id}"><span>${t.icon}</span>${t.label}</button>`).join('');
+  const TABS_=S.admin?ADMIN_TABS:TABS;
+  $('#nav').innerHTML=TABS_.map(t=>`<button data-tab="${t.id}">${t.label}</button>`).join('');
+  $('#tabbar').innerHTML=TABS_.map(t=>`<button data-tab="${t.id}"><span>${t.icon}</span>${t.label}</button>`).join('');
 }
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-tab]'); if(t) go(t.dataset.tab);
@@ -356,10 +398,11 @@ function go(tab){
 }
 function render(){
   const c=$('#content');
-  c.innerHTML = ({intro:viewIntro, alone:()=>viewReading('alone'), together:()=>viewReading('together'), manage:viewManage})[S.tab]();
+  c.innerHTML = ({aintro:viewAdminIntro, abooks:viewAdminBooks, intro:viewIntro, alone:()=>viewReading('alone'), together:()=>viewReading('together'), manage:viewManage})[S.tab]();
 }
 
 /* ---------- 1) 자기 소개 ---------- */
+function hasIntro(){ return !!(S.intro.a1||S.intro.a2||S.intro.a3); }
 function viewIntro(){
   const qs=[
     ['a1','나의 인생책은?','인생책의 제목과 저자를 적어 주세요.'],
@@ -372,13 +415,65 @@ function viewIntro(){
       ${o.a2?`<div class="lbl">읽게 된 계기</div><p class="txt">${esc(o.a2)}</p>`:''}
       ${o.a3?`<div class="lbl">인생이 된 이유</div><p class="txt">${esc(o.a3)}</p>`:''}
     </div>`).join('') : '';
-  return `<h2 class="page">자기 소개</h2><p class="lead">${esc(S.name)} 님의 인생책 이야기를 들려주세요.</p>
-    <div class="card" id="introCard">
+  const editing = S.editIntro || !hasIntro();
+  const body = editing ? `<div class="card" id="introCard">
       ${qs.map(([k,q,ph],i)=>`<div style="margin-bottom:16px"><div class="q"><i>${i+1}</i>${q}</div>
         <textarea class="field" data-f="${k}" placeholder="${ph}">${esc(S.intro[k])}</textarea></div>`).join('')}
-      <div class="actions"><button class="btn" data-act="saveIntro">저장하기</button></div>
-    </div>${others}`;
+      <div class="actions">${hasIntro()?'<button class="btn ghost" data-act="cancelIntro">취소</button>':''}<button class="btn" data-act="saveIntro">저장하기</button></div>
+    </div>` : `<div class="card">
+      ${qs.map(([k,q],i)=>`<div style="margin-bottom:16px"><div class="q"><i>${i+1}</i>${q}</div>
+        ${S.intro[k]?`<p class="txt" style="padding-left:32px">${esc(S.intro[k])}</p>`:'<p class="txt" style="padding-left:32px;color:var(--sub)">작성하지 않았어요.</p>'}</div>`).join('')}
+      <div class="actions"><button class="btn" data-act="editIntro">✏ 수정하기</button></div>
+    </div>`;
+  return `<h2 class="page">자기 소개</h2><p class="lead">${esc(S.name)} 님의 인생책 이야기를 들려주세요.</p>${body}${others}`;
 }
+
+/* ---------- 관리자 모드 ---------- */
+function viewAdminIntro(){
+  const names=S.adm.members.slice();
+  S.adm.intros.forEach(i=>{ if(!names.includes(i.name)) names.push(i.name); });
+  names.sort((a,b)=>a.localeCompare(b,'ko'));
+  const map={}; S.adm.intros.forEach(i=>map[i.name]=i);
+  const written=names.filter(n=>map[n]&&(map[n].a1||map[n].a2||map[n].a3)).length;
+  return `<h2 class="page">사용자 자기 소개</h2><p class="lead">전체 ${names.length}명 · 작성 ${written}명</p>`+
+    (names.length?names.map(n=>{
+      const i=map[n]||{};
+      return `<div class="card"><h3>${esc(n)}</h3>`+
+        ((i.a1||i.a2||i.a3)?`
+        <div class="lbl">나의 인생책</div><p class="txt">${esc(i.a1||'-')}</p>
+        <div class="lbl">읽게 된 계기</div><p class="txt">${esc(i.a2||'-')}</p>
+        <div class="lbl">인생이 된 이유</div><p class="txt">${esc(i.a3||'-')}</p>`:'<p class="txt" style="color:var(--sub)">아직 작성하지 않았어요.</p>')+`</div>`;
+    }).join(''):'<div class="empty">아직 등록된 사용자가 없어요.</div>');
+}
+
+function viewAdminBooks(){
+  const names=S.adm.members.slice();
+  S.adm.books.forEach(b=>{ if(!names.includes(b.owner)) names.push(b.owner); });
+  names.sort((a,b)=>a.localeCompare(b,'ko'));
+  const sel=S.admUser;
+  const ofUser=S.adm.books.filter(b=>!sel||b.owner===sel);
+  const cnt=k=>ofUser.filter(b=>b.kind===k).length;
+  const list=ofUser.filter(b=>b.kind===S.admKind).sort((p,q)=>(q.end||'')>(p.end||'')?1:-1);
+  const colors=['#14295b','#2e7d6b','#a23b4c','#c8962e','#3f6fb5','#7a3b69'];
+  const cards=list.length?list.map((b,i)=>`<div class="card"><div class="book">
+      <div class="spine" style="background:${colors[i%colors.length]}"></div>
+      <div class="book-body"><h4>${esc(b.title)}</h4>
+        <div class="meta"><span class="badge">${esc(b.owner)}</span>${b.start?fmtDate(b.start):'시작일 미입력'} ~ ${b.end?fmtDate(b.end):''}
+          ${b.kind==='together'&&b.recName?` · 추천: ${esc(b.recName)}${b.recType?' ('+esc(b.recType)+')':''}`:''}</div>
+        ${b.quote?`<div class="lbl">인상 깊었던 문장</div><p class="txt">${esc(b.quote)}</p>`:''}
+        ${b.insight?`<div class="lbl">깨달은 점</div><p class="txt">${esc(b.insight)}</p>`:''}
+        ${b.share?`<div class="lbl">공유하고 싶은 문장</div><p class="txt">${esc(b.share)}</p>`:''}
+      </div></div></div>`).join('')
+    :`<div class="empty">${sel?esc(sel)+' 님의 ':''}다 읽은 ${S.admKind==='together'?'함께':'혼자'} 읽기 책이 아직 없어요.</div>`;
+  return `<h2 class="page">읽은 책 보기</h2><p class="lead">사용자를 고르면 그분이 다 읽은 책을 볼 수 있어요.</p>
+    <select class="field" id="admUser" style="max-width:320px;margin-bottom:12px">
+      <option value="">전체 사용자</option>${names.map(n=>`<option value="${esc(n)}"${n===sel?' selected':''}>${esc(n)}</option>`).join('')}</select>
+    <div class="subtabs">
+      <button class="chip${S.admKind==='alone'?' on':''}" data-act="admKind" data-id="alone">혼자 읽기<em>${cnt('alone')}</em></button>
+      <button class="chip${S.admKind==='together'?' on':''}" data-act="admKind" data-id="together">함께 읽기<em>${cnt('together')}</em></button>
+    </div>${cards}`;
+}
+$('#content').addEventListener('change',e=>{ if(e.target.id==='admUser'){ S.admUser=e.target.value; render(); } });
 
 /* ---------- 2·3) 혼자 읽기 / 함께 읽기 ---------- */
 function viewReading(kind){
@@ -534,9 +629,12 @@ $('#content').addEventListener('click', e=>{
 
   if(act==='mg'){ S.mg=el.dataset.id; render(); return; }
 
+  if(act==='admKind'){ S.admKind=el.dataset.id; render(); return; }
+  if(act==='editIntro'){ S.editIntro=true; render(); return; }
+  if(act==='cancelIntro'){ S.editIntro=false; render(); return; }
   if(act==='saveIntro'){
-    const v={}; $('#introCard').querySelectorAll('[data-f]').forEach(t=>v[t.dataset.f]=t.value);
-    S.intro=v; enqueue('saveIntro',v); toast('자기 소개를 저장했어요 ✔');
+    const v={}; $('#introCard').querySelectorAll('[data-f]').forEach(t=>v[t.dataset.f]=t.value.trim());
+    S.intro=v; S.editIntro=false; enqueue('saveIntro',v); toast('자기 소개를 저장했어요 ✔'); render();
     return;
   }
 
@@ -579,6 +677,11 @@ $('#content').addEventListener('click', e=>{
 
 /* ---------- 설정 ---------- */
 $('#gearBtn').addEventListener('click',()=>{
+  if(S.admin){
+    openModal(`<h3>⚙ 설정</h3><p class="hint2" style="margin-top:0">관리자 모드로 보고 있어요.</p>
+      <div class="actions" style="justify-content:space-between"><button class="btn danger sm" id="logoutBtn" type="button">나가기</button><button class="btn ghost sm" id="closeBtn" type="button">닫기</button></div>`);
+    $('#closeBtn').onclick=closeModal; $('#logoutBtn').onclick=logout; return;
+  }
   openModal(`<h3>⚙ 설정</h3>
     <p class="hint2" style="margin-top:0"><b>${esc(S.name)}</b> 님</p>
     <div class="block-l">비밀번호 변경</div>
