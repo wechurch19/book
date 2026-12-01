@@ -59,6 +59,8 @@ header.top{background:var(--navy);color:#fff;position:sticky;top:0;z-index:20}
 .nav button.on{color:#fff;border-bottom-color:var(--gold);font-weight:700}
 .nav button:hover{color:#fff}
 .who{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:14px;color:#dbe4fa}
+.sync{font-size:13px;padding:5px 10px;border-radius:20px;background:rgba(255,255,255,.14);color:#dbe4fa;white-space:nowrap}
+.sync.bad{background:#c0392b;color:#fff;cursor:pointer;font-weight:700}
 .gear{background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:8px;padding:7px 11px;cursor:pointer;font-size:14px}
 .gear:hover{background:rgba(255,255,255,.22)}
 main{flex:1;width:100%;max-width:980px;margin:0 auto;padding:20px 16px 96px}
@@ -149,7 +151,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
     <div class="top-in">
       <div class="logo">독서모임<small>Book Club</small></div>
       <nav class="nav" id="nav"></nav>
-      <div class="who"><span class="nm" id="whoName"></span><button class="gear" id="gearBtn">⚙ 설정</button></div>
+      <div class="who"><span class="sync hide" id="sync"></span><span class="nm" id="whoName"></span><button class="gear" id="gearBtn">⚙ 설정</button></div>
     </div>
   </header>
   <main id="content"></main>
@@ -164,7 +166,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
    설정: 구글 Apps Script 웹앱 URL을 아래에 붙여넣으세요.
    비워 두면 이 기기(브라우저)에만 저장되는 '미리보기 모드'로 동작합니다.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbyI9qTPeXYgwfqms5RTmDElebo-4zIsGB36E1_-T8a63DtliiIPVUyG9adNM729mecz/exec';
+const API_URL = '';
 
 /* ---------- 상태 ---------- */
 const S = { name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
@@ -199,7 +201,7 @@ async function api(action, payload){
       lastErr = e.name==='AbortError' ? '서버 응답이 너무 늦어요. 잠시 후 다시 시도해 주세요.' : '서버에 연결하지 못했어요. 인터넷과 API_URL 주소를 확인해 주세요.';
     }
   }
-  return {ok:false, error:lastErr};
+  return {ok:false, error:lastErr, net:true};
 }
 
 /* ---------- 미리보기 모드(로컬 저장) ---------- */
@@ -229,7 +231,7 @@ function mockApi(q){
       const b=Object.assign({},q.book); if(!(b.title||'').trim()) return res({ok:false,error:'책 제목을 입력해 주세요.'});
       b.title=b.title.trim(); b.updated=new Date().toISOString();
       const i=d.books.findIndex(x=>x.id===b.id&&x.owner===name);
-      if(i>=0){ b.owner=name; d.books[i]=b; } else { b.id=Math.random().toString(36).slice(2,12); b.owner=name; d.books.push(b); }
+      if(i>=0){ b.owner=name; d.books[i]=b; } else { b.id=b.id||Math.random().toString(36).slice(2,12); b.owner=name; d.books.push(b); }
       mockSave(d); const out=Object.assign({},b); delete out.owner; return res({ok:true,book:out});
     }
     if(q.action==='deleteBook'){ d.books=d.books.filter(x=>!(x.id===q.id&&x.owner===name)); mockSave(d); return res({ok:true}); }
@@ -309,12 +311,13 @@ async function enter(name,pw,register){
     showGate(r.error||'입장하지 못했어요.'); return;
   }
   try{
-    S.name=r.name; S.ready=true; loadBundle(r.data);
+    S.name=r.name; S.ready=true; loadBundle(r.data); applyPending();
     localStorage.setItem('bc_last_name', S.name);
     $('#gPw').value='';
     $('#whoName').textContent=S.name+' 님';
     go('intro');
   }catch(err){ console.error(err); showGate('화면을 여는 중 오류: '+err.message); return; }
+  syncBadge(); pump();
   if(pw==='1111') setTimeout(()=>toast('비밀번호를 ⚙ 설정에서 바꿔 주세요 🙂'),600);
 }
 
@@ -332,7 +335,7 @@ function loadBundle(d){
 }
 
 function logout(){
-  S.name=S.pw=''; S.ready=false; closeModal();
+  S.name=S.pw=''; S.ready=false; Q.failed=false; Q.fails=0; closeModal(); $('#sync').classList.add('hide');
   $('#main').classList.add('hide'); $('#gate').classList.remove('hide');
   $('#gName').value=localStorage.getItem('bc_last_name')||''; $('#gPw').value='';
 }
@@ -426,15 +429,64 @@ function readForm(card){
   return o;
 }
 
-async function persistBook(b, btn, okMsg){
-  const old=btn?btn.textContent:''; if(btn){btn.disabled=true; btn.textContent='저장 중…';}
-  const r=await api('saveBook',{book:b});
-  if(btn){btn.disabled=false; btn.textContent=old;}
-  if(!r.ok){ toast(r.error||'저장하지 못했어요.',true); if(r.code==='AUTH') logout(); return null; }
-  const i=S.books.findIndex(x=>x.id===r.book.id);
-  if(i>=0) S.books[i]=r.book; else S.books.push(r.book);
-  if(okMsg) toast(okMsg);
-  return r.book;
+/* ---------- 저장 대기열: 화면에는 바로 반영하고, 서버에는 뒤에서 차례로 보내요 ---------- */
+const Q={items:[],busy:false,fails:0,failed:false};
+try{ Q.items=JSON.parse(localStorage.getItem('bc_queue')||'[]'); }catch(e){ Q.items=[]; }
+function qSave(){ try{localStorage.setItem('bc_queue',JSON.stringify(Q.items));}catch(e){} syncBadge(); }
+function mine(){ return Q.items.filter(x=>x.name===S.name); }
+function syncBadge(){
+  const el=$('#sync'); if(!el) return;
+  const n=S.name?mine().length:0;
+  if(!n){ el.classList.add('hide'); return; }
+  el.classList.remove('hide');
+  if(Q.failed){ el.className='sync bad'; el.textContent='⚠ 저장 안 됨 · 다시 시도'; }
+  else { el.className='sync'; el.textContent='☁ 저장 중…'; }
+}
+$('#sync').addEventListener('click',()=>{ if(Q.failed){ Q.failed=false; Q.fails=0; syncBadge(); pump(); } });
+function enqueue(action,payload){ Q.items.push({action,payload,name:S.name}); qSave(); pump(); }
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function pump(){
+  if(Q.busy||!S.ready||Q.failed) return;
+  Q.busy=true;
+  try{
+    while(S.ready){
+      const it=mine()[0]; if(!it) break;
+      const r=await api(it.action,it.payload);
+      if(r.ok){ Q.items.splice(Q.items.indexOf(it),1); Q.fails=0; qSave(); continue; }
+      if(r.code==='AUTH'){ Q.failed=true; qSave(); toast('로그인 정보가 바뀌었어요. 다시 입장해 주세요.',true); break; }
+      if(r.net||r.code==='SRV'){
+        Q.fails++;
+        if(Q.fails>=4){ Q.failed=true; qSave(); toast('저장이 지연되고 있어요. 위쪽 ⚠ 표시를 눌러 다시 시도해 주세요.',true); break; }
+        await sleep(1500*Q.fails); continue;
+      }
+      // 입력 내용 문제 등 다시 보내도 소용없는 오류는 버려요
+      Q.items.splice(Q.items.indexOf(it),1); qSave(); toast(r.error||'저장하지 못했어요.',true);
+    }
+  }finally{ Q.busy=false; syncBadge(); }
+}
+window.addEventListener('online',()=>{ if(Q.failed){Q.failed=false;Q.fails=0;} pump(); });
+window.addEventListener('beforeunload',e=>{ if(S.ready&&mine().length){ e.preventDefault(); e.returnValue=''; } });
+
+function nowStr(){ const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16).replace('T',' '); }
+function newId(){ return 'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function upsertBook(b){ const i=S.books.findIndex(x=>x.id===b.id); if(i>=0) S.books[i]=b; else S.books.push(b); }
+/* 로그인 직후, 아직 서버에 못 보낸 내용이 있으면 화면에 덧입혀요 */
+function applyPending(){
+  mine().forEach(it=>{
+    if(it.action==='saveBook') upsertBook(it.payload.book);
+    else if(it.action==='deleteBook') S.books=S.books.filter(x=>x.id!==it.payload.id);
+    else if(it.action==='saveIntro') S.intro={a1:it.payload.a1,a2:it.payload.a2,a3:it.payload.a3};
+  });
+}
+function commitBook(b,msg){
+  b.title=(b.title||'').trim().replace(/\s+/g,' ');
+  if(!b.title){ toast('책 제목을 입력해 주세요.',true); return null; }
+  if(!b.id) b.id=newId();
+  b.updated=nowStr();
+  if(b.kind!=='together'){ b.recType=''; b.recName=''; b.share=''; }
+  upsertBook(b); enqueue('saveBook',{book:b});
+  if(msg) toast(msg);
+  return b;
 }
 
 /* ---------- 4) 독서 관리 ---------- */
@@ -476,19 +528,15 @@ function listDone(arr, emptyMsg){
 }
 
 /* ---------- 클릭 처리 ---------- */
-$('#content').addEventListener('click', async e=>{
+$('#content').addEventListener('click', e=>{
   const el=e.target.closest('[data-act]'); if(!el) return;
   const act=el.dataset.act;
 
   if(act==='mg'){ S.mg=el.dataset.id; render(); return; }
 
   if(act==='saveIntro'){
-    const card=$('#introCard'); const v={};
-    card.querySelectorAll('[data-f]').forEach(t=>v[t.dataset.f]=t.value);
-    el.disabled=true; el.textContent='저장 중…';
-    const r=await api('saveIntro',v);
-    el.disabled=false; el.textContent='저장하기';
-    if(r.ok){ S.intro=v; toast('자기 소개를 저장했어요 ✔'); } else toast(r.error||'저장하지 못했어요.',true);
+    const v={}; $('#introCard').querySelectorAll('[data-f]').forEach(t=>v[t.dataset.f]=t.value);
+    S.intro=v; enqueue('saveIntro',v); toast('자기 소개를 저장했어요 ✔');
     return;
   }
 
@@ -496,12 +544,10 @@ $('#content').addEventListener('click', async e=>{
     const b=S.books.find(x=>x.id===el.dataset.id); if(!b) return;
     if(act==='delById'){
       if(!confirm(`『${b.title}』 기록을 삭제할까요?\n삭제하면 되돌릴 수 없어요.`)) return;
-      const r=await api('deleteBook',{id:b.id});
-      if(r.ok){ S.books=S.books.filter(x=>x.id!==b.id); toast('삭제했어요.'); render(); } else toast(r.error||'삭제하지 못했어요.',true);
+      S.books=S.books.filter(x=>x.id!==b.id); enqueue('deleteBook',{id:b.id}); toast('삭제했어요.'); render();
     } else {
-      const nb=Object.assign({},b,{done:false});
-      const saved=await persistBook(nb,el,`『${b.title}』을(를) ${b.kind==='together'?'함께':'혼자'} 읽기로 되돌렸어요.`);
-      if(saved) render();
+      const nb=commitBook(Object.assign({},b,{done:false}),`『${b.title}』을(를) ${b.kind==='together'?'함께':'혼자'} 읽기로 되돌렸어요.`);
+      if(nb) render();
     }
     return;
   }
@@ -511,15 +557,13 @@ $('#content').addEventListener('click', async e=>{
 
   if(act==='delBook'){
     if(!confirm(`『${b.title||'이 책'}』 기록을 삭제할까요?\n삭제하면 되돌릴 수 없어요.`)) return;
-    const r=await api('deleteBook',{id:b.id});
-    if(r.ok){ S.books=S.books.filter(x=>x.id!==b.id); toast('삭제했어요.'); render(); } else toast(r.error||'삭제하지 못했어요.',true);
+    S.books=S.books.filter(x=>x.id!==b.id); enqueue('deleteBook',{id:b.id}); toast('삭제했어요.'); render();
     return;
   }
 
   if(act==='saveBook'){
     const prev=S.books.find(x=>x.id===b.id); b.done=prev?prev.done:false;
-    const saved=await persistBook(b,el,b.id?'저장했어요 ✔':'읽기를 시작했어요 📖');
-    if(saved) render();
+    if(commitBook(b,b.id?'저장했어요 ✔':'읽기를 시작했어요 📖')) render();
     return;
   }
 
@@ -527,7 +571,7 @@ $('#content').addEventListener('click', async e=>{
     if(!(b.title||'').trim()){ toast('책 제목을 먼저 적어 주세요.',true); return; }
     if(b.start && b.end && b.end<b.start){ toast('다 읽은 날이 읽기 시작한 날보다 빨라요.',true); return; }
     b.done=true; if(!b.end) b.end=today();
-    const saved=await persistBook(b,el,null);
+    const saved=commitBook(b,null);
     if(saved){ toast(`『${saved.title}』을(를) 다 읽은 책에 담았어요 🎉`); render(); }
     return;
   }
