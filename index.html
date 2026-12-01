@@ -170,7 +170,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
    설정: 구글 Apps Script 웹앱 URL을 아래에 붙여넣으세요.
    비워 두면 이 기기(브라우저)에만 저장되는 '미리보기 모드'로 동작합니다.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbwkF037s6B1-fLw1z_86T2rFhNEEylIVPS1DNHpQQEF0nykIuQ9YoLD1oVr5QqN8ZlK/exec';
+const API_URL = '';
 
 /* ---------- 상태 ---------- */
 const S = { admin:false, adm:{members:[],intros:[],books:[]}, admUser:'', admKind:'alone', editIntro:false, name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
@@ -193,13 +193,13 @@ async function api(action, payload){
   const body = Object.assign({action, name:S.name, pw:S.pw}, payload||{});
   if(!API_URL) return mockApi(body);
   const tries = (action==='login'||action==='adminData') ? 2 : 1;      // 입장은 한 번 더 자동 재시도 (서버가 깨어나는 중일 수 있어요)
-  let lastErr='';
+  let lastErr=''; const t0=performance.now();
   for(let i=0;i<tries;i++){
-    const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(), (action==='login'||action==='adminData')?15000:30000);
+    const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(), (action==='login'||action==='adminData')?25000:30000);
     try{
       const r = await fetch(API_URL, {method:'POST', body:JSON.stringify(body), signal:ctl.signal});
       const txt = await r.text(); clearTimeout(t);
-      try{ return JSON.parse(txt); }
+      try{ const j=JSON.parse(txt); S.lastMs=Math.round(performance.now()-t0); S.lastSrv=j.ms; return j; }
       catch(e){ lastErr='서버가 올바른 답을 주지 않았어요. Apps Script 배포가 "모든 사용자" 접근으로 되어 있는지, 새 버전으로 배포했는지 확인해 주세요.'; }
     }catch(e){
       clearTimeout(t);
@@ -301,6 +301,22 @@ function showGate(msg){
   $('#gErr').textContent=msg||''; $('#gBtn').disabled=false; $('#gBtn').textContent=G.admin?'관리자 입장':'입장하기';
 }
 
+/* ---------- 이 기기 빠른 입장: 비밀번호 확인값 + 마지막 데이터를 기기에 보관 ---------- */
+async function sha(str){
+  if(!(window.crypto&&crypto.subtle)) return '';
+  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+function cacheGet(name){ try{return JSON.parse(localStorage.getItem('bc_c_'+name));}catch(e){return null;} }
+function cachePut(extra){
+  if(!S.name||S.admin) return;
+  try{
+    const old=cacheGet(S.name)||{};
+    localStorage.setItem('bc_c_'+S.name, JSON.stringify(Object.assign(old,{intro:S.intro,others:S.others,books:S.books,shared:S.shared},extra||{})));
+  }catch(e){}
+}
+function cacheDrop(name){ try{localStorage.removeItem('bc_c_'+name);}catch(e){} }
+
 /* 누르는 즉시 안으로 들어가고, 확인은 뒤에서 진행해요 */
 async function enter(name,pw,register){
   S.admin=false; S.name=name; S.pw=pw; S.ready=false;
@@ -309,6 +325,25 @@ async function enter(name,pw,register){
   buildNav();
   document.querySelectorAll('[data-tab]').forEach(b=>b.classList.remove('on'));
   $('#content').innerHTML='<div class="empty" style="margin-top:40px">📚 책을 꽂는 중이에요…<br><small>처음에는 몇 초 걸릴 수 있어요</small></div>';
+  // ① 이 기기에서 이미 입장한 적이 있고 비밀번호 확인값이 맞으면 → 기다리지 않고 바로 입장
+  let h=''; try{ h=await sha(name+'|'+pw); }catch(e){}
+  const c=cacheGet(name);
+  if(!register && h && c && c.h===h && c.books){
+    S.ready=true; loadBundle({intro:c.intro,others:c.others,books:c.books,shared:c.shared}); applyPending();
+    $('#gPw').value=''; $('#whoName').textContent=name+' 님';
+    S.dirty=false; go('intro'); syncBadge();
+    api('login',{name,pw}).then(r=>{
+      if(!S.ready||S.name!==name) return;
+      if(r.ok){
+        loadBundle(r.data); applyPending(); cachePut({h});
+        if(!S.dirty) render();
+        pump();
+      } else if(!r.net && r.code!=='SRV'){
+        cacheDrop(name); S.ready=false; showGate(r.code==='NEW'?'등록 정보가 없어요. 다시 입장해 주세요.':(r.error||'다시 입장해 주세요.'));
+      } else { toast('서버 연결이 느려요. 저장은 연결되면 자동으로 보내요.'); pump(); }
+    });
+    return;
+  }
   const slow=setTimeout(()=>{ const e=$('#content small'); if(e) e.textContent='서버를 깨우는 중이에요. 잠시만 기다려 주세요…'; },5000);
   let r;
   try{ r=await api('login',{name,pw,register}); }catch(err){ r={ok:false,error:'입장 중 오류: '+err.message}; }
@@ -322,7 +357,7 @@ async function enter(name,pw,register){
     showGate(r.error||'입장하지 못했어요.'); return;
   }
   try{
-    S.name=r.name; S.ready=true; loadBundle(r.data); applyPending();
+    S.name=r.name; S.ready=true; loadBundle(r.data); applyPending(); cachePut({h:await sha(r.name+'|'+pw)});
     localStorage.setItem('bc_last_name', S.name);
     $('#gPw').value='';
     $('#whoName').textContent=S.name+' 님';
@@ -397,6 +432,7 @@ function go(tab){
   render(); window.scrollTo(0,0);
 }
 function render(){
+  S.dirty=false;
   const c=$('#content');
   c.innerHTML = ({aintro:viewAdminIntro, abooks:viewAdminBooks, intro:viewIntro, alone:()=>viewReading('alone'), together:()=>viewReading('together'), manage:viewManage})[S.tab]();
 }
@@ -473,6 +509,7 @@ function viewAdminBooks(){
       <button class="chip${S.admKind==='together'?' on':''}" data-act="admKind" data-id="together">함께 읽기<em>${cnt('together')}</em></button>
     </div>${cards}`;
 }
+$('#content').addEventListener('input',()=>{ S.dirty=true; });
 $('#content').addEventListener('change',e=>{ if(e.target.id==='admUser'){ S.admUser=e.target.value; render(); } });
 
 /* ---------- 2·3) 혼자 읽기 / 함께 읽기 ---------- */
@@ -538,7 +575,7 @@ function syncBadge(){
   else { el.className='sync'; el.textContent='☁ 저장 중…'; }
 }
 $('#sync').addEventListener('click',()=>{ if(Q.failed){ Q.failed=false; Q.fails=0; syncBadge(); pump(); } });
-function enqueue(action,payload){ Q.items.push({action,payload,name:S.name}); qSave(); pump(); }
+function enqueue(action,payload){ Q.items.push({action,payload,name:S.name}); qSave(); cachePut(); pump(); }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function pump(){
   if(Q.busy||!S.ready||Q.failed) return;
@@ -689,6 +726,7 @@ $('#gearBtn').addEventListener('click',()=>{
     <input class="field" id="pwNew" type="password" placeholder="새 비밀번호 (4자 이상)">
     <input class="field" id="pwNew2" type="password" placeholder="새 비밀번호 확인">
     <p class="err" id="pwErr" style="text-align:left;margin:0 0 8px"></p>
+    <p class="hint2" style="margin:0 0 10px">${S.lastMs?`연결 상태: 마지막 응답 ${(S.lastMs/1000).toFixed(1)}초${S.lastSrv!=null?` (서버 처리 ${(S.lastSrv/1000).toFixed(1)}초)`:''}`:''}</p>
     <div class="actions" style="justify-content:space-between">
       <button class="btn danger sm" id="logoutBtn" type="button">로그아웃</button>
       <span><button class="btn ghost sm" id="closeBtn" type="button">닫기</button>
@@ -706,7 +744,7 @@ $('#gearBtn').addEventListener('click',()=>{
     const r=await api('changePw',{oldPw:o,newPw:n});
     b.disabled=false; b.textContent='비밀번호 변경';
     if(!r.ok){ err.textContent=r.error||'변경하지 못했어요.'; return; }
-    S.pw=n; closeModal(); toast('비밀번호를 변경했어요 ✔');
+    S.pw=n; cachePut({h:await sha(S.name+'|'+n)}); closeModal(); toast('비밀번호를 변경했어요 ✔');
   };
 });
 function openModal(html){
