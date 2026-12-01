@@ -174,7 +174,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
    설정: 구글 Apps Script 웹앱 URL을 아래에 붙여넣으세요.
    비워 두면 이 기기(브라우저)에만 저장되는 '미리보기 모드'로 동작합니다.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbz8778mBHIPiEHcYD4TZJy7Wj9L2NZvDE7XqmLP-Av9A6GifstjyffZsBDsAl9CrLGJ/exec';
+const API_URL = '';
 
 /* ---------- 상태 ---------- */
 const S = { admin:false, adm:{members:[],intros:[],books:[]}, admUser:'', admKind:'alone', editIntro:false, name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
@@ -371,18 +371,30 @@ function gateMode(admin){
 $('#adminToggle').addEventListener('click',e=>{ e.preventDefault(); gateMode(!G.admin); });
 
 async function enterAdmin(pw){
-  S.admin=true; S.name=''; S.pw=''; S.ready=false;
+  const sess=(S.sess=(S.sess||0)+1);
+  S.admin=true; S.name=''; S.pw=''; S.ready=false; S.loaded=false;
   $('#gate').classList.add('hide'); $('#main').classList.remove('hide');
   $('#whoName').innerHTML='관리자<span class="who-admin">관리자 모드</span>';
   buildNav();
-  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.remove('on'));
-  $('#content').innerHTML='<div class="empty" style="margin-top:40px">📚 불러오는 중이에요…<br><small>처음에는 몇 초 걸릴 수 있어요</small></div>';
+  // 이 기기에서 본 적이 있고 비밀번호가 맞으면 저장해 둔 내용을 바로 보여줘요
+  let h=''; try{ h=await sha('admin|'+pw); }catch(e){}
+  let c=null; try{ c=JSON.parse(localStorage.getItem('bc_admin')); }catch(e){}
+  const fast=!!(h&&c&&c.h===h&&c.data);
+  S.adm=fast?c.data:{members:[],intros:[],books:[]}; S.loaded=fast;
+  S.admUser=''; S.admKind='alone'; S.ready=true; S.dirty=false;
+  $('#gPw').value=''; go('aintro');
+
   let r;
-  try{ r=await api('adminData',{adminPw:pw}); }catch(err){ r={ok:false,error:'오류: '+err.message}; }
-  if(!r.ok){ S.admin=false; showGate(r.error||'입장하지 못했어요.'); return; }
-  S.adm=r.data; S.ready=true; S.loaded=true; S.admUser=''; S.admKind='alone';
-  $('#gPw').value='';
-  go('aintro');
+  try{ r=await api('adminData',{adminPw:pw}); }catch(err){ r={ok:false,net:true,error:'오류: '+err.message}; }
+  if(S.sess!==sess||!S.admin||!S.ready) return;
+  if(r.ok){
+    S.adm=r.data; S.loaded=true;
+    try{ localStorage.setItem('bc_admin',JSON.stringify({h,data:r.data})); }catch(e){}
+    render(); return;
+  }
+  if(!r.net&&r.code!=='SRV'){ try{localStorage.removeItem('bc_admin');}catch(e){} S.admin=false; showGate(r.error||'입장하지 못했어요.'); return; }
+  if(fast){ toast('서버 연결이 느려요. 저장해 둔 내용을 보여드려요.'); return; }
+  S.admin=false; showGate((r.error||'서버에 연결하지 못했어요.')+' 다시 입장해 주세요.');
 }
 
 $('#gateForm').addEventListener('submit', e=>{
@@ -428,7 +440,7 @@ function render(){
 }
 
 /* ---------- 1) 자기 소개 ---------- */
-function loadBar(){ return '<div class="loadbar">☁ 내 기록을 불러오는 중이에요… 잠시만요</div>'; }
+function loadBar(m){ return `<div class="loadbar">☁ ${m||'내 기록을 불러오는 중이에요… 잠시만요'}</div>`; }
 function skeleton(){ return '<div class="card"><div class="sk"></div><div class="sk s2"></div><div class="sk s3"></div></div>'; }
 function hasIntro(){ return !!(S.intro.a1||S.intro.a2||S.intro.a3); }
 function viewIntro(){
@@ -459,6 +471,7 @@ function viewIntro(){
 
 /* ---------- 관리자 모드 ---------- */
 function viewAdminIntro(){
+  if(!S.loaded) return `<h2 class="page">사용자 자기 소개</h2>${loadBar('사용자 기록을 불러오는 중이에요… 잠시만요')}${skeleton()}${skeleton()}`;
   const names=S.adm.members.slice();
   S.adm.intros.forEach(i=>{ if(!names.includes(i.name)) names.push(i.name); });
   names.sort((a,b)=>a.localeCompare(b,'ko'));
@@ -476,6 +489,7 @@ function viewAdminIntro(){
 }
 
 function viewAdminBooks(){
+  if(!S.loaded) return `<h2 class="page">읽은 책 보기</h2>${loadBar('사용자 기록을 불러오는 중이에요… 잠시만요')}${skeleton()}${skeleton()}`;
   const names=S.adm.members.slice();
   S.adm.books.forEach(b=>{ if(!names.includes(b.owner)) names.push(b.owner); });
   names.sort((a,b)=>a.localeCompare(b,'ko'));
