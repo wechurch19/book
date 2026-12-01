@@ -101,6 +101,10 @@ textarea.field{min-height:92px;resize:vertical;line-height:1.6}
 .lbl{font-size:12.5px;font-weight:700;color:var(--gold);margin-top:10px}
 blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid var(--gold);border-radius:6px;font-family:'Noto Serif KR',serif;font-size:16px;line-height:1.75;white-space:pre-wrap;word-break:break-word}
 .qmeta{font-size:13px;color:var(--sub);margin:6px 0 0;text-align:right}
+.loadbar{background:var(--sky);color:var(--navy);border-radius:10px;padding:10px 14px;margin:0 0 14px;font-size:14px;animation:pulse 1.4s ease-in-out infinite}
+.sk{height:16px;border-radius:8px;background:linear-gradient(90deg,#eceff5,#f6f7fa,#eceff5);background-size:200% 100%;animation:shine 1.4s linear infinite;margin:10px 0}
+.sk.s2{width:80%}.sk.s3{width:55%}
+@keyframes shine{to{background-position:-200% 0}}@keyframes pulse{50%{opacity:.55}}
 .empty{text-align:center;color:var(--sub);padding:34px 10px;background:#fff;border:1px dashed var(--line);border-radius:var(--radius)}
 .sec-title{font-family:'Noto Serif KR',serif;font-size:18px;color:var(--navy);margin:26px 0 10px}
 
@@ -170,7 +174,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
    설정: 구글 Apps Script 웹앱 URL을 아래에 붙여넣으세요.
    비워 두면 이 기기(브라우저)에만 저장되는 '미리보기 모드'로 동작합니다.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbyVXevn_WXYeL_0AENPsZkrST-o3TL-G8ZInBWWEae4JCB3-Gu785MFTcJFKVVMjwio/exec';
+const API_URL = '';
 
 /* ---------- 상태 ---------- */
 const S = { admin:false, adm:{members:[],intros:[],books:[]}, admUser:'', admKind:'alone', editIntro:false, name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
@@ -290,10 +294,8 @@ $('#gName').value = localStorage.getItem('bc_last_name') || '';
 drawShelf();
 
 /* 서버 미리 깨우기: 입력하는 동안 구글 서버를 준비시켜 입장 속도를 높여요 */
-let warmed=false;
-function warm(){ if(warmed||!API_URL) return; warmed=true; fetch(API_URL,{method:'POST',body:JSON.stringify({action:'ping'})}).catch(()=>{}); }
+function warm(){ if(!API_URL) return; fetch(API_URL,{method:'POST',body:JSON.stringify({action:'ping'})}).catch(()=>{}); }
 warm();
-['gName','gPw'].forEach(id=>$('#'+id).addEventListener('focus',()=>{warmed=false;warm();},{once:true}));
 
 function showGate(msg){
   S.ready=false;
@@ -309,7 +311,7 @@ async function sha(str){
 }
 function cacheGet(name){ try{return JSON.parse(localStorage.getItem('bc_c_'+name));}catch(e){return null;} }
 function cachePut(extra){
-  if(!S.name||S.admin) return;
+  if(!S.name||S.admin||!S.loaded) return;
   try{
     const old=cacheGet(S.name)||{};
     localStorage.setItem('bc_c_'+S.name, JSON.stringify(Object.assign(old,{intro:S.intro,others:S.others,books:S.books,shared:S.shared},extra||{})));
@@ -319,52 +321,40 @@ function cacheDrop(name){ try{localStorage.removeItem('bc_c_'+name);}catch(e){} 
 
 /* 누르는 즉시 안으로 들어가고, 확인은 뒤에서 진행해요 */
 async function enter(name,pw,register){
-  S.admin=false; S.name=name; S.pw=pw; S.ready=false;
+  const sess=(S.sess=(S.sess||0)+1);
+  S.admin=false; S.name=name; S.pw=pw; S.ready=false; S.loaded=false;
   $('#gate').classList.add('hide'); $('#main').classList.remove('hide');
   $('#whoName').textContent=name+' 님';
   buildNav();
-  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.remove('on'));
-  $('#content').innerHTML='<div class="empty" style="margin-top:40px">📚 책을 꽂는 중이에요…<br><small>처음에는 몇 초 걸릴 수 있어요</small></div>';
-  // ① 이 기기에서 이미 입장한 적이 있고 비밀번호 확인값이 맞으면 → 기다리지 않고 바로 입장
+  // 이 기기에서 이미 입장한 적이 있고 비밀번호 확인값이 맞으면 → 저장해 둔 내용을 바로 보여줘요
   let h=''; try{ h=await sha(name+'|'+pw); }catch(e){}
   const c=cacheGet(name);
-  if(!register && h && c && c.h===h && c.books){
-    S.ready=true; loadBundle({intro:c.intro,others:c.others,books:c.books,shared:c.shared}); applyPending();
-    $('#gPw').value=''; $('#whoName').textContent=name+' 님';
-    S.dirty=false; go('intro'); syncBadge();
-    api('login',{name,pw}).then(r=>{
-      if(!S.ready||S.name!==name) return;
-      if(r.ok){
-        loadBundle(r.data); applyPending(); cachePut({h});
-        if(!S.dirty) render();
-        pump();
-      } else if(!r.net && r.code!=='SRV'){
-        cacheDrop(name); S.ready=false; showGate(r.code==='NEW'?'등록 정보가 없어요. 다시 입장해 주세요.':(r.error||'다시 입장해 주세요.'));
-      } else { toast('서버 연결이 느려요. 저장은 연결되면 자동으로 보내요.'); pump(); }
-    });
+  const fast=!register && h && c && c.h===h && c.books;
+  if(fast){ loadBundle({intro:c.intro,others:c.others,books:c.books,shared:c.shared}); S.loaded=true; }
+  else loadBundle({intro:{a1:'',a2:'',a3:''},others:[],books:[],shared:[]});
+  S.ready=true; applyPending(); S.dirty=false; S.editIntro=false;
+  $('#gPw').value=''; go('intro'); syncBadge();
+
+  // 확인과 최신 내용 받기는 뒤에서 진행해요
+  let r;
+  try{ r=await api('login',{name,pw,register}); }catch(err){ r={ok:false,net:true,error:'입장 중 오류: '+err.message}; }
+  if(S.sess!==sess||S.admin||!S.ready) return;     // 그 사이 나가거나 다른 이름으로 들어간 경우
+  if(r.ok){
+    S.name=r.name; loadBundle(r.data); S.loaded=true; applyPending(); cachePut({h:h||await sha(r.name+'|'+pw)});
+    try{ localStorage.setItem('bc_last_name', S.name); }catch(e){}
+    if(!S.dirty) render();
+    syncBadge(); pump();
+    if(pw==='1111') setTimeout(()=>toast('비밀번호를 ⚙ 설정에서 바꿔 주세요 🙂'),600);
     return;
   }
-  const slow=setTimeout(()=>{ const e=$('#content small'); if(e) e.textContent='서버를 깨우는 중이에요. 잠시만 기다려 주세요…'; },5000);
-  let r;
-  try{ r=await api('login',{name,pw,register}); }catch(err){ r={ok:false,error:'입장 중 오류: '+err.message}; }
-  clearTimeout(slow);
-  if(!r.ok){
-    if(r.code==='NEW'){
-      showGate();
-      if(confirm(`'${name}' 이름으로 처음 입장하시는군요.\n새로 등록할까요?\n(처음 비밀번호는 1111 입니다)`)){ return enter(name,pw,true); }
-      return;
-    }
-    showGate(r.error||'입장하지 못했어요.'); return;
+  if(r.code==='NEW'){
+    showGate();
+    if(confirm(`'${name}' 이름으로 처음 입장하시는군요.\n새로 등록할까요?\n(처음 비밀번호는 1111 입니다)`)){ return enter(name,pw,true); }
+    return;
   }
-  try{
-    S.name=r.name; S.ready=true; loadBundle(r.data); applyPending(); cachePut({h:await sha(r.name+'|'+pw)});
-    localStorage.setItem('bc_last_name', S.name);
-    $('#gPw').value='';
-    $('#whoName').textContent=S.name+' 님';
-    go('intro');
-  }catch(err){ console.error(err); showGate('화면을 여는 중 오류: '+err.message); return; }
-  syncBadge(); pump();
-  if(pw==='1111') setTimeout(()=>toast('비밀번호를 ⚙ 설정에서 바꿔 주세요 🙂'),600);
+  if(!r.net && r.code!=='SRV'){ cacheDrop(name); showGate(r.error||'입장하지 못했어요.'); return; }
+  if(fast){ toast('서버 연결이 느려요. 저장은 연결되면 자동으로 보내요.'); return; }
+  showGate((r.error||'서버에 연결하지 못했어요.')+' 다시 입장해 주세요.');
 }
 
 const G={admin:false};
@@ -390,7 +380,7 @@ async function enterAdmin(pw){
   let r;
   try{ r=await api('adminData',{adminPw:pw}); }catch(err){ r={ok:false,error:'오류: '+err.message}; }
   if(!r.ok){ S.admin=false; showGate(r.error||'입장하지 못했어요.'); return; }
-  S.adm=r.data; S.ready=true; S.admUser=''; S.admKind='alone';
+  S.adm=r.data; S.ready=true; S.loaded=true; S.admUser=''; S.admKind='alone';
   $('#gPw').value='';
   go('aintro');
 }
@@ -411,7 +401,7 @@ function loadBundle(d){
 }
 
 function logout(){
-  S.name=S.pw=''; S.admin=false; S.editIntro=false; S.ready=false; Q.failed=false; Q.fails=0; closeModal(); $('#sync').classList.add('hide');
+  S.name=S.pw=''; S.admin=false; S.editIntro=false; S.ready=false; S.loaded=false; Q.failed=false; Q.fails=0; closeModal(); $('#sync').classList.add('hide');
   $('#main').classList.add('hide'); $('#gate').classList.remove('hide');
   gateMode(false); $('#gName').value=localStorage.getItem('bc_last_name')||''; $('#gPw').value='';
 }
@@ -438,6 +428,8 @@ function render(){
 }
 
 /* ---------- 1) 자기 소개 ---------- */
+function loadBar(){ return '<div class="loadbar">☁ 내 기록을 불러오는 중이에요… 잠시만요</div>'; }
+function skeleton(){ return '<div class="card"><div class="sk"></div><div class="sk s2"></div><div class="sk s3"></div></div>'; }
 function hasIntro(){ return !!(S.intro.a1||S.intro.a2||S.intro.a3); }
 function viewIntro(){
   const qs=[
@@ -451,6 +443,7 @@ function viewIntro(){
       ${o.a2?`<div class="lbl">읽게 된 계기</div><p class="txt">${esc(o.a2)}</p>`:''}
       ${o.a3?`<div class="lbl">인생이 된 이유</div><p class="txt">${esc(o.a3)}</p>`:''}
     </div>`).join('') : '';
+  if(!S.loaded) return `<h2 class="page">자기 소개</h2><p class="lead">${esc(S.name)} 님의 인생책 이야기를 들려주세요.</p>${loadBar()}${skeleton()}`;
   const editing = S.editIntro || !hasIntro();
   const body = editing ? `<div class="card" id="introCard">
       ${qs.map(([k,q,ph],i)=>`<div style="margin-bottom:16px"><div class="q"><i>${i+1}</i>${q}</div>
@@ -495,7 +488,7 @@ function viewAdminBooks(){
       <div class="spine" style="background:${colors[i%colors.length]}"></div>
       <div class="book-body"><h4>${esc(b.title)}</h4>
         <div class="meta"><span class="badge">${esc(b.owner)}</span>${b.start?fmtDate(b.start):'시작일 미입력'} ~ ${b.end?fmtDate(b.end):''}
-          ${b.kind==='together'&&b.recName?` · 추천: ${esc(b.recName)}${b.recType?' ('+esc(b.recType)+')':''}`:''}</div>
+          ${b.kind==='together'&&b.group?` · 그룹: ${esc(b.group)}`:''}${b.kind==='together'&&b.recName?` · 책 추천: ${esc(b.recName)}`:''}</div>
         ${b.quote?`<div class="lbl">인상 깊었던 문장</div><p class="txt">${esc(b.quote)}</p>`:''}
         ${b.insight?`<div class="lbl">깨달은 점</div><p class="txt">${esc(b.insight)}</p>`:''}
         ${b.share?`<div class="lbl">공유하고 싶은 문장</div><p class="txt">${esc(b.share)}</p>`:''}
@@ -517,21 +510,26 @@ function viewReading(kind){
   const together = kind==='together';
   const list = S.books.filter(b=>b.kind===kind && !b.done).sort((a,b)=>(b.updated||'')>(a.updated||'')?1:-1);
   const sharedBox = together ? sharedView() : '';
-  return `<h2 class="page">${together?'함께 읽기':'혼자 읽기'}</h2>
+  return `<h2 class="page">${together?'함께 읽기':'혼자 읽기'}</h2>${S.loaded?'':loadBar()}
     <p class="lead">${together?'모임에서 함께 읽는 책을 기록해요. 다 읽으면 <b>완료</b>를 눌러 주세요.':'지금 읽고 있는 책을 기록해요. 다 읽으면 <b>완료</b>를 눌러 주세요.'}</p>
+    ${together?groupList():''}
     ${bookForm({kind},true)}
     ${list.length?`<h3 class="sec-title">읽는 중인 책 (${list.length})</h3>`+list.map(b=>bookForm(b,false)).join(''):''}
     ${sharedBox}`;
 }
 
+function groupList(){
+  const gs=[...new Set(S.books.filter(x=>x.kind==='together'&&x.group).map(x=>x.group))];
+  return `<datalist id="groupList">${gs.map(g=>`<option value="${esc(g)}">`).join('')}</datalist>`;
+}
 function bookForm(b, isNew){
   const together=b.kind==='together';
-  const rt=b.recType||REC_TYPES[0];
   return `<div class="card bookform" data-id="${esc(b.id||'')}" data-kind="${esc(b.kind)}">
     <h3>${isNew?'새로 읽기 시작':'읽는 중'}${isNew?'<span class="tag">NEW</span>':''}</h3>
-    ${together?`<div class="row"><label>추천한 사람</label><div class="grow">
-        <select class="field" data-f="recType" style="max-width:140px">${REC_TYPES.map(t=>`<option${t===rt?' selected':''}>${t}</option>`).join('')}</select>
-        <input class="field" data-f="recName" placeholder="이름" value="${esc(b.recName||'')}" maxlength="30"></div></div>`:''}
+    ${together?`<div class="row"><label>함께 읽는 그룹</label><div class="grow">
+        <input class="field" data-f="group" list="groupList" placeholder="그룹 이름을 적어 주세요 (처음이면 새로 만들어져요)" value="${esc(b.group||'')}" maxlength="30"></div></div>
+      <div class="row"><label>책을 추천한 사람</label><div class="grow">
+        <input class="field" data-f="recName" placeholder="이름을 적어 주세요" value="${esc(b.recName||'')}" maxlength="30"></div></div>`:''}
     <div class="row"><label>${together?'책 제목':'현재 읽고 있는 책'}</label><div class="grow"><input class="field" data-f="title" placeholder="책 제목" value="${esc(b.title||'')}" maxlength="100"></div></div>
     <div class="row"><label>읽기 시작한 날</label><div class="grow"><input class="field" type="date" data-f="start" value="${esc(b.start||'')}"></div></div>
     <div class="row"><label>다 읽은 날</label><div class="grow"><input class="field" type="date" data-f="end" value="${esc(b.end||'')}">
@@ -578,7 +576,7 @@ $('#sync').addEventListener('click',()=>{ if(Q.failed){ Q.failed=false; Q.fails=
 function enqueue(action,payload){ Q.items.push({action,payload,name:S.name}); qSave(); cachePut(); pump(); }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function pump(){
-  if(Q.busy||!S.ready||Q.failed) return;
+  if(Q.busy||!S.ready||!S.loaded||Q.failed) return;
   Q.busy=true;
   try{
     while(S.ready){
@@ -615,7 +613,7 @@ function commitBook(b,msg){
   if(!b.title){ toast('책 제목을 입력해 주세요.',true); return null; }
   if(!b.id) b.id=newId();
   b.updated=nowStr();
-  if(b.kind!=='together'){ b.recType=''; b.recName=''; b.share=''; }
+  b.recType=''; if(b.kind!=='together'){ b.recName=''; b.share=''; b.group=''; } else { b.group=(b.group||'').trim(); b.recName=(b.recName||'').trim(); }
   upsertBook(b); enqueue('saveBook',{book:b});
   if(msg) toast(msg);
   return b;
@@ -623,6 +621,7 @@ function commitBook(b,msg){
 
 /* ---------- 4) 독서 관리 ---------- */
 function viewManage(){
+  if(!S.loaded) return `<h2 class="page">독서 관리</h2>${loadBar()}${skeleton()}${skeleton()}`;
   const done=S.books.filter(b=>b.done);
   const ym=today().slice(0,7), y=today().slice(0,4);
   const month=done.filter(b=>(b.end||'').startsWith(ym));
@@ -650,7 +649,7 @@ function listDone(arr, emptyMsg){
       <h4>${esc(b.title)}</h4>
       <div class="meta"><span class="badge${b.kind==='together'?' t':''}">${b.kind==='together'?'함께 읽기':'혼자 읽기'}</span>
         ${b.start?fmtDate(b.start):'시작일 미입력'} ~ ${b.end?fmtDate(b.end):''}
-        ${b.kind==='together'&&b.recName?` · 추천: ${esc(b.recName)}${b.recType?' ('+esc(b.recType)+')':''}`:''}</div>
+        ${b.kind==='together'&&b.group?` · 그룹: ${esc(b.group)}`:''}${b.kind==='together'&&b.recName?` · 책 추천: ${esc(b.recName)}`:''}</div>
       ${b.quote?`<div class="lbl">인상 깊었던 문장</div><p class="txt">${esc(b.quote)}</p>`:''}
       ${b.insight?`<div class="lbl">깨달은 점</div><p class="txt">${esc(b.insight)}</p>`:''}
       ${b.share?`<div class="lbl">공유하고 싶은 문장</div><p class="txt">${esc(b.share)}</p>`:''}
