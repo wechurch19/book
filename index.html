@@ -105,6 +105,16 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
 .sk{height:16px;border-radius:8px;background:linear-gradient(90deg,#eceff5,#f6f7fa,#eceff5);background-size:200% 100%;animation:shine 1.4s linear infinite;margin:10px 0}
 .sk.s2{width:80%}.sk.s3{width:55%}
 @keyframes shine{to{background-position:-200% 0}}@keyframes pulse{50%{opacity:.55}}
+.roadbox{background:#fff;border:1px solid var(--line);border-left:5px solid var(--navy);border-radius:var(--radius);padding:20px 20px 18px;margin-bottom:16px;box-shadow:0 1px 3px rgba(20,41,91,.05)}
+.roadbox.gold{border-left-color:var(--gold)}
+.roadbox.big{background:#faf7ef;border-left-color:#e4572e;padding:26px 22px}
+.roadbox .who{display:inline-block;font-size:13px;font-weight:700;color:#fff;background:var(--navy);border-radius:20px;padding:3px 12px;margin:0 0 12px}
+.roadbox.gold .who{background:var(--gold)}.roadbox.big .who{background:#e4572e}
+.roadbox .sum{font-size:12px;color:var(--sub);margin-left:8px}
+.roadtxt{font-family:'Noto Serif KR',serif;font-size:17px;line-height:1.95;white-space:pre-wrap;word-break:keep-all;margin:0}
+.roadbox.big .roadtxt{font-size:21px;line-height:2.1}
+.hl{font-style:normal;color:#e4572e;font-weight:700}
+.roadnote{font-size:13px;color:var(--sub);margin:6px 0 0;text-align:right}
 .empty{text-align:center;color:var(--sub);padding:34px 10px;background:#fff;border:1px dashed var(--line);border-radius:var(--radius)}
 .sec-title{font-family:'Noto Serif KR',serif;font-size:18px;color:var(--navy);margin:26px 0 10px}
 
@@ -174,12 +184,13 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
    설정: 구글 Apps Script 웹앱 URL을 아래에 붙여넣으세요.
    비워 두면 이 기기(브라우저)에만 저장되는 '미리보기 모드'로 동작합니다.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbzhcedf04BczgV4wyVEM8oRBvlHmCzX3VSB5e4u_KppsGCr8j8REOL9JG4TYpoI5rAN/exec';
+const API_URL = '';
 
 /* ---------- 상태 ---------- */
 const S = { admin:false, adm:{members:[],intros:[],books:[]}, admUser:'', admKind:'alone', editIntro:false, name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
 const TABS = [
   {id:'intro',    label:'자기 소개', icon:'👤'},
+  {id:'road',     label:'독서의 길', icon:'🛤'},
   {id:'alone',    label:'혼자 읽기', icon:'📖'},
   {id:'together', label:'함께 읽기', icon:'👥'},
   {id:'manage',   label:'독서 관리', icon:'🗂'}
@@ -436,12 +447,36 @@ function go(tab){
 function render(){
   S.dirty=false;
   const c=$('#content');
-  c.innerHTML = ({aintro:viewAdminIntro, abooks:viewAdminBooks, intro:viewIntro, alone:()=>viewReading('alone'), together:()=>viewReading('together'), manage:viewManage})[S.tab]();
+  c.innerHTML = ({road:viewRoad, aintro:viewAdminIntro, abooks:viewAdminBooks, intro:viewIntro, alone:()=>viewReading('alone'), together:()=>viewReading('together'), manage:viewManage})[S.tab]();
 }
 
 /* ---------- 1) 자기 소개 ---------- */
 function loadBar(m){ return `<div class="loadbar">☁ ${m||'내 기록을 불러오는 중이에요… 잠시만요'}</div>`; }
 function skeleton(){ return '<div class="card"><div class="sk"></div><div class="sk s2"></div><div class="sk s3"></div></div>'; }
+/* ---------- 독서의 길 ----------
+   full 칸에 글 전문을 붙여 넣으면 요약 대신 전문이 보여요. 강조(붉은 글씨)는 **강조할 글** 으로 감싸요. */
+const ROAD=[
+  {cls:'gold', who:'소설가 김훈', title:'길은 책 속이 아니라 삶 속에 있다',
+   summary:'책 속에는 지식과 말의 구조물이 있을 뿐, 길은 사람이 살아가는 땅 위, 곧 나와 가족·친구·이웃 사이에 있다는 이야기예요. 책 속의 길을 이 세상의 길로 끌어낼 수 있는지, 그래서 **내가 바뀔 수 있는지**가 책 읽기의 진짜 문제라고 말해요.',
+   full:''},
+  {cls:'', who:'철학자 최진석 교수', title:'책은 내 길을 찾는 자극이다',
+   summary:'책을 읽는 일은 저자의 길을 따라가는 것이 아니라 **내 길을 찾는 데 자극을 받는 일**이라는 이야기예요. 저자의 길만 좇는 사람에게 책은 찌꺼기에 그치지만, 내 길을 찾는 사람에게는 생명수가 될 수 있다고 말해요.',
+   full:''},
+  {cls:'big', who:'독서 모임을 해야 하는 이유 (부산 크레타 강동훈 대표)', title:'',
+   summary:'',
+   full:'독서모임은\n**책 속에 있다는 길을 이 세상의 길로 끌어내고,**\n참가자가 자신의 길을 찾아 나서는데\n도움이 될 수 있어야 한다.'}
+];
+function fmtRoad(t){ return esc(t).replace(/\*\*([\s\S]+?)\*\*/g,'<em class="hl">$1</em>'); }
+function viewRoad(){
+  return `<h2 class="page">독서의 길</h2><p class="lead">책 속에 있다는 길을, 내 삶의 길로 이어 봐요.</p>`+
+    ROAD.map(r=>{
+      const body=r.full||r.summary;
+      return `<div class="roadbox ${r.cls}"><span class="who">${esc(r.who)}</span>${(!r.full&&r.summary)?'<span class="sum">요약</span>':''}
+        ${r.title?`<h3 style="margin:0 0 10px;font-family:'Noto Serif KR',serif;font-size:19px;color:var(--navy)">${esc(r.title)}</h3>`:''}
+        <p class="roadtxt">${fmtRoad(body)}</p></div>`;
+    }).join('');
+}
+
 function hasIntro(){ return !!(S.intro.a1||S.intro.a2||S.intro.a3); }
 function viewIntro(){
   const qs=[
