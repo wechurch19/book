@@ -57,10 +57,19 @@ header.top{background:var(--navy);color:#fff;position:sticky;top:0;z-index:20}
 .top-in{max-width:980px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:14px}
 button.logo{background:none;border:0;color:#fff;cursor:pointer;padding:4px 2px;border-radius:8px}
 button.logo:hover{background:rgba(255,255,255,.12)}
-.home-h{display:flex;align-items:center;justify-content:space-between;margin:22px 0 10px}
-.home-h h3{margin:0;font-family:'Noto Serif KR',serif;font-size:19px;color:var(--navy)}
-.home-h .cnt{font-size:13px;color:var(--sub)}
-.rrow.go .rhead{cursor:pointer}
+.bests{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(min-width:760px){.bests{grid-template-columns:repeat(4,1fr);gap:16px}}
+.bk{position:relative;display:block;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 10px 12px;text-decoration:none;color:var(--text);box-shadow:0 1px 3px rgba(20,41,91,.05)}
+a.bk:hover{border-color:var(--navy)}
+.bk .cv{position:relative;aspect-ratio:3/4;background:var(--sky);border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;margin-bottom:9px}
+.bk .cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bk .ph{font-family:'Noto Serif KR',serif;color:var(--navy);font-size:14px;padding:8px;text-align:center;word-break:keep-all}
+.bk .rk{position:absolute;top:6px;left:6px;z-index:2;background:var(--navy);color:#fff;font-weight:700;font-size:13px;min-width:26px;height:26px;border-radius:13px;display:flex;align-items:center;justify-content:center;padding:0 6px}
+.bk .bt{font-weight:600;font-size:14.5px;line-height:1.35;color:var(--navy);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bk .ba{font-size:12.5px;color:var(--sub);margin-top:3px;line-height:1.35}
+.bk .bl{font-size:12.5px;color:var(--ok);margin-top:5px;font-weight:600}
+.bk.sk .cv{animation:pulse 1.2s ease-in-out infinite}
+a.btn{display:inline-block;text-decoration:none;text-align:center}
 .logo{font-family:'Noto Serif KR',serif;font-size:21px;letter-spacing:.1em;white-space:nowrap}
 .logo small{font-family:'Noto Sans KR',sans-serif;font-size:12px;letter-spacing:0;color:#b9c6e6;margin-left:8px}
 .nav{display:flex;gap:2px;margin-left:18px;flex:1}
@@ -204,7 +213,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
    설정: 구글 Apps Script 웹앱 URL을 아래에 붙여넣으세요.
    비워 두면 이 기기(브라우저)에만 저장되는 '미리보기 모드'로 동작합니다.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbztp8UyDPXaoOXQB7e1xG1_EQtExy8WpXOV8UPfV_rCS3hlWywWMLKUISJmE6SPkiVU/exec';
+const API_URL = '';
 
 /* ---------- 상태 ---------- */
 const S = { openBook:null, admin:false, adm:{members:[],intros:[],books:[]}, admUser:'', admKind:'alone', editIntro:false, name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
@@ -255,6 +264,7 @@ function mockApi(q){
     books:d.books.filter(b=>b.owner===name),
     shared:d.books.filter(b=>b.share).map(b=>({name:b.owner,title:b.title,text:b.share,when:b.updated||''}))
   });
+  if(q.action==='best') return Promise.resolve({ok:true,date:'',days:30,list:[{rank:1,title:'미리보기 예시 책',author:'홍길동',publisher:'예시출판',year:'2024',loans:1234,img:'',link:''},{rank:2,title:'두 번째 책',author:'김작가',publisher:'예시',year:'2023',loans:980,img:'',link:''}]});
   return new Promise(res=>setTimeout(()=>{
     if(q.action==='adminData'){
       if(q.adminPw!=='7008') return res({ok:false,code:'ADM',error:'관리자 비밀번호가 맞지 않아요.'});
@@ -374,7 +384,7 @@ async function enter(name,pw,register){
     S.name=r.name; loadBundle(r.data); S.loaded=true; applyPending(); cachePut({h:h||await sha(r.name+'|'+pw)});
     try{ localStorage.setItem('bc_last_name', S.name); }catch(e){}
     if(!S.dirty) render();
-    syncBadge(); pump();
+    syncBadge(); pump(); ensureBest();
     if(pw==='1111') setTimeout(()=>toast('비밀번호를 ⚙ 설정에서 바꿔 주세요 🙂'),600);
     return;
   }
@@ -460,7 +470,6 @@ document.addEventListener('click',e=>{
 });
 function go(tab){
   if(!S.ready) return;
-  if(S.admin&&tab==='home') tab='aintro';
   S.tab=tab;
   document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   render(); window.scrollTo(0,0);
@@ -468,7 +477,8 @@ function go(tab){
 function render(){
   S.dirty=false;
   const c=$('#content');
-  c.innerHTML = ({home:viewHome, road:viewRoad, aintro:viewAdminIntro, abooks:viewAdminBooks, intro:viewIntro, alone:()=>viewReading('alone'), together:()=>viewReading('together'), manage:viewManage})[S.tab]();
+  c.innerHTML = ({home:viewBest, road:viewRoad, aintro:viewAdminIntro, abooks:viewAdminBooks, intro:viewIntro, alone:()=>viewReading('alone'), together:()=>viewReading('together'), manage:viewManage})[S.tab]();
+  if(S.tab==='home') ensureBest();
 }
 
 /* ---------- 1) 자기 소개 ---------- */
@@ -588,27 +598,41 @@ function viewReading(kind){
     ${sharedBox}`;
 }
 
-/* ---------- 홈 ---------- */
-function homeRow(b){
-  const p=pctOf(b);
-  return `<div class="rrow go"><div class="rhead" data-tab="${b.kind==='together'?'together':'alone'}">
-    <div class="rtop"><span class="rtitle">${esc(b.title)}</span><span class="rpct">${p===null?'쪽수 미입력':p+'% 읽는 중'}</span></div>
-    ${p===null?'':`<div class="prog"><i style="width:${p}%"></i></div>`}
-    ${b.kind==='together'&&b.recName?`<div class="rsub">책 추천: ${esc(b.recName)}</div>`:''}</div></div>`;
+/* ---------- 홈: 도서관 인기 대출 도서 (도서관 정보나루) ---------- */
+const BEST_KEY='bc_best';
+function bestCached(){ try{ const o=JSON.parse(localStorage.getItem(BEST_KEY)||'null'); return o&&o.list&&o.list.length?o:null; }catch(e){ return null; } }
+function bestSave(o){ try{ localStorage.setItem(BEST_KEY,JSON.stringify(o)); }catch(e){} }
+function esc2(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function safeUrl(u){ return /^https?:\/\//.test(u||'')?u:''; }
+function bestCard(b){
+  const u=safeUrl(b.link), img=safeUrl(b.img);
+  const cover=img?`<img src="${esc2(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:'';
+  const meta=[b.author,b.publisher,b.year].filter(Boolean).map(esc2).join(' · ');
+  const inner=`<span class="rk">${b.rank}</span><div class="cv"><span class="ph">${esc2((b.title||'').slice(0,12))}</span>${cover}</div>
+    <div class="bt">${esc2(b.title)}</div><div class="ba">${meta}</div>${b.loans?`<div class="bl">대출 ${Number(b.loans).toLocaleString('ko-KR')}회</div>`:''}`;
+  return u?`<a class="bk" href="${esc2(u)}" target="_blank" rel="noopener noreferrer">${inner}</a>`:`<div class="bk">${inner}</div>`;
 }
-function viewHome(){
-  if(!S.loaded) return `<h2 class="page">홈</h2>${loadBar()}${skeleton()}${skeleton()}`;
-  const byNew=(a,b)=>(b.updated||'')>(a.updated||'')?1:-1;
-  const alone=S.books.filter(b=>b.kind==='alone'&&!b.done).sort(byNew);
-  const tog=S.books.filter(b=>b.kind==='together'&&!b.done).sort(byNew);
-  const order=[], map={};
-  tog.forEach(b=>{ const g=(b.group||'').trim()||'그룹 미지정'; if(!map[g]){map[g]=[];order.push(g);} map[g].push(b); });
-  const empty=(msg,tab,btn)=>`<div class="empty" style="padding:22px 10px">${msg}<br><button class="btn ghost sm" style="margin-top:10px" data-tab="${tab}" type="button">${btn}</button></div>`;
-  return `<h2 class="page">독서모임</h2><p class="lead">${esc(S.name)} 님이 지금 읽고 있는 책이에요. 책을 누르면 기록하는 곳으로 가요.</p>
-    <div class="home-h"><h3>📖 혼자 읽는 책</h3><span class="cnt">${alone.length}권</span></div>
-    ${alone.length?alone.map(homeRow).join(''):empty('읽고 있는 책이 없어요.','alone','혼자 읽기 시작하기')}
-    <div class="home-h"><h3>👥 함께 읽는 책</h3><span class="cnt">${tog.length}권${order.length?` · 그룹 ${order.length}개`:''}</span></div>
-    ${tog.length?order.map(g=>`<div class="grp"><div class="grp-h">👥 ${esc(g)} <em>${map[g].length}권</em></div>${map[g].map(homeRow).join('')}</div>`).join(''):empty('함께 읽고 있는 책이 없어요.','together','함께 읽기 시작하기')}`;
+function viewBest(){
+  const d=new Date(), t=`${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일`;
+  let body;
+  if(S.best&&S.best.list) body=`<div class="bests">${S.best.list.map(bestCard).join('')}</div>
+    <p class="roadnote" style="text-align:center;margin-top:16px">최근 ${S.best.days||30}일 동안 전국 공공도서관에서 많이 빌린 책 순위예요 (서점 판매 순위가 아니에요).<br>자료 제공 : 도서관 정보나루(data4library.kr)</p>`;
+  else if(S.bestErr==='NOKEY') body=`<div class="card" style="text-align:center"><p>도서관 정보나루 인증키가 아직 등록되지 않았어요.</p><p class="lead">관리자가 <b>Code.gs</b> 맨 위 <b>LIB_AUTHKEY</b>에 인증키를 넣으면 이 화면에 순위가 나와요.</p></div>`;
+  else if(S.bestErr) body=`<div class="card" style="text-align:center"><p>${esc2(S.bestErr)}</p><button class="btn" data-act="bestRetry">다시 불러오기</button></div>`;
+  else body=`<div class="bests">${'<div class="bk sk"><div class="cv"></div><div class="bt">&nbsp;</div></div>'.repeat(8)}</div>`;
+  return `<h2 class="page">도서관 대출 순위</h2><p class="lead">${t} · 도서관에서 지금 가장 많이 빌려 읽는 책이에요. 매일 새로 갱신돼요.</p>${body}`;
+}
+function ensureBest(force){
+  const key=new Date().toISOString().slice(0,10).replace(/-/g,'')+'|'+(new Date().getHours()>=6?1:0);
+  const c=bestCached();
+  if(c&&!force){ S.best=c; if(c.k===key) return; }
+  if(S.bestBusy) return; S.bestBusy=true;
+  api('best').then(r=>{
+    S.bestBusy=false;
+    if(r&&r.ok&&r.list&&r.list.length){ S.best={list:r.list,days:r.days,date:r.date,k:key}; S.bestErr=''; bestSave(S.best); }
+    else if(!S.best){ S.bestErr=(r&&r.code==='NOKEY')?'NOKEY':(r&&r.net?'인터넷 연결을 확인해 주세요.':(r&&r.error)||'목록을 가져오지 못했어요.'); }
+    if(S.tab==='home') render();
+  });
 }
 
 /* ---------- 지금 읽고 있는 책들 (혼자 / 함께) ---------- */
@@ -793,6 +817,7 @@ $('#content').addEventListener('click', e=>{
   if(act==='mg'){ S.mg=el.dataset.id; render(); return; }
 
   if(act==='toggleBook'){ S.openBook=(S.openBook===el.dataset.id)?null:el.dataset.id; $('#readingList').innerHTML=readingListHTML(); return; }
+  if(act==='bestRetry'){ S.bestErr=''; render(); ensureBest(true); return; }
   if(act==='admKind'){ S.admKind=el.dataset.id; render(); return; }
   if(act==='editIntro'){ S.editIntro=true; render(); return; }
   if(act==='cancelIntro'){ S.editIntro=false; render(); return; }
