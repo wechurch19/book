@@ -55,6 +55,12 @@ select.field{appearance:auto}
 #main{min-height:100%;display:flex;flex-direction:column}
 header.top{background:var(--navy);color:#fff;position:sticky;top:0;z-index:20}
 .top-in{max-width:980px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:14px}
+button.logo{background:none;border:0;color:#fff;cursor:pointer;padding:4px 2px;border-radius:8px}
+button.logo:hover{background:rgba(255,255,255,.12)}
+.home-h{display:flex;align-items:center;justify-content:space-between;margin:22px 0 10px}
+.home-h h3{margin:0;font-family:'Noto Serif KR',serif;font-size:19px;color:var(--navy)}
+.home-h .cnt{font-size:13px;color:var(--sub)}
+.rrow.go .rhead{cursor:pointer}
 .logo{font-family:'Noto Serif KR',serif;font-size:21px;letter-spacing:.1em;white-space:nowrap}
 .logo small{font-family:'Noto Sans KR',sans-serif;font-size:12px;letter-spacing:0;color:#b9c6e6;margin-left:8px}
 .nav{display:flex;gap:2px;margin-left:18px;flex:1}
@@ -181,7 +187,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
 <div id="main" class="hide">
   <header class="top">
     <div class="top-in">
-      <div class="logo">독서모임<small>Book Club</small></div>
+      <button class="logo" data-tab="home" type="button" aria-label="홈으로" title="홈으로">독서모임<small>Book Club</small></button>
       <nav class="nav" id="nav"></nav>
       <div class="who"><span class="sync hide" id="sync"></span><span class="nm" id="whoName"></span><button class="gear" id="gearBtn">⚙ 설정</button></div>
     </div>
@@ -198,7 +204,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
    설정: 구글 Apps Script 웹앱 URL을 아래에 붙여넣으세요.
    비워 두면 이 기기(브라우저)에만 저장되는 '미리보기 모드'로 동작합니다.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbztp8UyDPXaoOXQB7e1xG1_EQtExy8WpXOV8UPfV_rCS3hlWywWMLKUISJmE6SPkiVU/exec';
+const API_URL = '';
 
 /* ---------- 상태 ---------- */
 const S = { openBook:null, admin:false, adm:{members:[],intros:[],books:[]}, admUser:'', admKind:'alone', editIntro:false, name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
@@ -454,6 +460,7 @@ document.addEventListener('click',e=>{
 });
 function go(tab){
   if(!S.ready) return;
+  if(S.admin&&tab==='home') tab='aintro';
   S.tab=tab;
   document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   render(); window.scrollTo(0,0);
@@ -461,7 +468,7 @@ function go(tab){
 function render(){
   S.dirty=false;
   const c=$('#content');
-  c.innerHTML = ({road:viewRoad, aintro:viewAdminIntro, abooks:viewAdminBooks, intro:viewIntro, alone:()=>viewReading('alone'), together:()=>viewReading('together'), manage:viewManage})[S.tab]();
+  c.innerHTML = ({home:viewHome, road:viewRoad, aintro:viewAdminIntro, abooks:viewAdminBooks, intro:viewIntro, alone:()=>viewReading('alone'), together:()=>viewReading('together'), manage:viewManage})[S.tab]();
 }
 
 /* ---------- 1) 자기 소개 ---------- */
@@ -579,6 +586,29 @@ function viewReading(kind){
     ${bookForm({kind},true)}
     ${readingBox(list,kind)}
     ${sharedBox}`;
+}
+
+/* ---------- 홈 ---------- */
+function homeRow(b){
+  const p=pctOf(b);
+  return `<div class="rrow go"><div class="rhead" data-tab="${b.kind==='together'?'together':'alone'}">
+    <div class="rtop"><span class="rtitle">${esc(b.title)}</span><span class="rpct">${p===null?'쪽수 미입력':p+'% 읽는 중'}</span></div>
+    ${p===null?'':`<div class="prog"><i style="width:${p}%"></i></div>`}
+    ${b.kind==='together'&&b.recName?`<div class="rsub">책 추천: ${esc(b.recName)}</div>`:''}</div></div>`;
+}
+function viewHome(){
+  if(!S.loaded) return `<h2 class="page">홈</h2>${loadBar()}${skeleton()}${skeleton()}`;
+  const byNew=(a,b)=>(b.updated||'')>(a.updated||'')?1:-1;
+  const alone=S.books.filter(b=>b.kind==='alone'&&!b.done).sort(byNew);
+  const tog=S.books.filter(b=>b.kind==='together'&&!b.done).sort(byNew);
+  const order=[], map={};
+  tog.forEach(b=>{ const g=(b.group||'').trim()||'그룹 미지정'; if(!map[g]){map[g]=[];order.push(g);} map[g].push(b); });
+  const empty=(msg,tab,btn)=>`<div class="empty" style="padding:22px 10px">${msg}<br><button class="btn ghost sm" style="margin-top:10px" data-tab="${tab}" type="button">${btn}</button></div>`;
+  return `<h2 class="page">독서모임</h2><p class="lead">${esc(S.name)} 님이 지금 읽고 있는 책이에요. 책을 누르면 기록하는 곳으로 가요.</p>
+    <div class="home-h"><h3>📖 혼자 읽는 책</h3><span class="cnt">${alone.length}권</span></div>
+    ${alone.length?alone.map(homeRow).join(''):empty('읽고 있는 책이 없어요.','alone','혼자 읽기 시작하기')}
+    <div class="home-h"><h3>👥 함께 읽는 책</h3><span class="cnt">${tog.length}권${order.length?` · 그룹 ${order.length}개`:''}</span></div>
+    ${tog.length?order.map(g=>`<div class="grp"><div class="grp-h">👥 ${esc(g)} <em>${map[g].length}권</em></div>${map[g].map(homeRow).join('')}</div>`).join(''):empty('함께 읽고 있는 책이 없어요.','together','함께 읽기 시작하기')}`;
 }
 
 /* ---------- 지금 읽고 있는 책들 (혼자 / 함께) ---------- */
