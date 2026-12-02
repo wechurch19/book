@@ -127,6 +127,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
 .rtitle{font-family:'Noto Serif KR',serif;font-weight:600;font-size:17px;color:var(--navy);word-break:keep-all}
 .rpct{font-size:14px;font-weight:700;color:#c8962e;white-space:nowrap}
 .rsub{font-size:12.5px;color:var(--sub);margin-top:4px}
+.grp{margin-bottom:14px}.grp-h{font-weight:700;color:var(--navy);font-size:15px;margin:4px 2px 8px}.grp-h em{font-style:normal;font-weight:500;color:var(--sub);font-size:13px;margin-left:6px}
 .rbody .card{box-shadow:none;border:0;border-top:1px dashed var(--line);border-radius:0;margin:0}
 .empty{text-align:center;color:var(--sub);padding:34px 10px;background:#fff;border:1px dashed var(--line);border-radius:var(--radius)}
 .sec-title{font-family:'Noto Serif KR',serif;font-size:18px;color:var(--navy);margin:26px 0 10px}
@@ -197,7 +198,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
    설정: 구글 Apps Script 웹앱 URL을 아래에 붙여넣으세요.
    비워 두면 이 기기(브라우저)에만 저장되는 '미리보기 모드'로 동작합니다.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbztp8UyDPXaoOXQB7e1xG1_EQtExy8WpXOV8UPfV_rCS3hlWywWMLKUISJmE6SPkiVU/exec';
+const API_URL = '';
 
 /* ---------- 상태 ---------- */
 const S = { openBook:null, admin:false, adm:{members:[],intros:[],books:[]}, admUser:'', admKind:'alone', editIntro:false, name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
@@ -573,30 +574,38 @@ function viewReading(kind){
   const list = S.books.filter(b=>b.kind===kind && !b.done).sort((a,b)=>(b.updated||'')>(a.updated||'')?1:-1);
   const sharedBox = together ? sharedView() : '';
   return `<h2 class="page">${together?'함께 읽기':'혼자 읽기'}</h2>${S.loaded?'':loadBar()}
-    <p class="lead">${together?'모임에서 함께 읽는 책을 기록해요. 다 읽으면 <b>완료</b>를 눌러 주세요.':'지금 읽고 있는 책을 기록해요. 다 읽으면 <b>완료</b>를 눌러 주세요.'}</p>
+    <p class="lead">${together?'모임에서 함께 읽는 책을 기록해요. 그룹 이름은 직접 적으면 새로 만들어져요. 다 읽으면 <b>완료</b>를 눌러 주세요.':'지금 읽고 있는 책을 기록해요. 다 읽으면 <b>완료</b>를 눌러 주세요.'}</p>
     ${together?groupList():''}
     ${bookForm({kind},true)}
-    ${together ? (list.length?`<h3 class="sec-title">읽는 중인 책 (${list.length})</h3>`+list.map(b=>bookForm(b,false)).join(''):'') : readingBox(list)}
+    ${readingBox(list,kind)}
     ${sharedBox}`;
 }
 
-/* ---------- 지금 읽고 있는 책들 (혼자 읽기) ---------- */
+/* ---------- 지금 읽고 있는 책들 (혼자 / 함께) ---------- */
 function pctOf(b){ const t=parseInt(b.total,10), c=parseInt(b.cur,10); if(!(t>0)) return null; return Math.max(0,Math.min(100,Math.round(((c>0?c:0)/t)*100))); }
-function readingListHTML(){
-  const list=S.books.filter(b=>b.kind==='alone'&&!b.done).sort((a,b)=>(b.updated||'')>(a.updated||'')?1:-1);
-  if(!list.length) return '<div class="empty" style="padding:22px 10px">아직 읽고 있는 책이 없어요.<br>위에서 새로 읽기를 시작해 보세요.</div>';
-  return list.map(b=>{
-    const p=pctOf(b), open=S.openBook===b.id;
-    return `<div class="rrow${open?' open':''}"><div class="rhead" data-act="toggleBook" data-id="${esc(b.id)}">
-        <div class="rtop"><span class="rtitle">${esc(b.title)}</span><span class="rpct">${p===null?'쪽수를 입력해 주세요':p+'% 읽는 중'}</span></div>
-        ${p===null?'':`<div class="prog"><i style="width:${p}%"></i></div><div class="rsub">${parseInt(b.cur,10)>0?parseInt(b.cur,10):0}쪽 / ${parseInt(b.total,10)}쪽</div>`}
-        <div class="rsub">${open?'▲ 접기':'▼ 눌러서 기록하고 수정하기'}</div></div>
-      ${open?`<div class="rbody">${bookForm(b,false)}</div>`:''}</div>`;
-  }).join('');
+function readingRow(b){
+  const p=pctOf(b), open=S.openBook===b.id, tg=b.kind==='together';
+  return `<div class="rrow${open?' open':''}"><div class="rhead" data-act="toggleBook" data-id="${esc(b.id)}">
+      <div class="rtop"><span class="rtitle">${esc(b.title)}</span><span class="rpct">${p===null?'쪽수를 입력해 주세요':p+'% 읽는 중'}</span></div>
+      ${p===null?'':`<div class="prog"><i style="width:${p}%"></i></div><div class="rsub">${parseInt(b.cur,10)>0?parseInt(b.cur,10):0}쪽 / ${parseInt(b.total,10)}쪽${tg&&b.recName?` · 책 추천: ${esc(b.recName)}`:''}</div>`}
+      ${p===null&&tg&&b.recName?`<div class="rsub">책 추천: ${esc(b.recName)}</div>`:''}
+      <div class="rsub">${open?'▲ 접기':'▼ 눌러서 기록하고 수정하기'}</div></div>
+    ${open?`<div class="rbody">${bookForm(b,false)}</div>`:''}</div>`;
 }
-function readingBox(list){
-  return `<div class="card" id="readingBox"><h3>지금 읽고 있는 책들 <span class="tag" style="background:var(--navy)">${list.length}권</span></h3>
-    <div id="readingList">${readingListHTML()}</div></div>`;
+function readingListHTML(kind){
+  kind=kind||(S.tab==='together'?'together':'alone');
+  const list=S.books.filter(b=>b.kind===kind&&!b.done).sort((a,b)=>(b.updated||'')>(a.updated||'')?1:-1);
+  if(!list.length) return `<div class="empty" style="padding:22px 10px">아직 ${kind==='together'?'함께':''} 읽고 있는 책이 없어요.<br>위에서 새로 읽기를 시작해 보세요.</div>`;
+  if(kind==='alone') return list.map(readingRow).join('');
+  // 함께 읽기: 그룹별로 묶어서 보여줘요 (가장 최근에 기록한 그룹이 위)
+  const order=[], map={};
+  list.forEach(b=>{ const g=(b.group||'').trim()||'그룹 미지정'; if(!map[g]){ map[g]=[]; order.push(g); } map[g].push(b); });
+  return order.map(g=>`<div class="grp"><div class="grp-h">👥 ${esc(g)} <em>${map[g].length}권</em></div>${map[g].map(readingRow).join('')}</div>`).join('');
+}
+function readingBox(list,kind){
+  const tg=kind==='together';
+  return `<div class="card" id="readingBox"><h3>${tg?'함께 읽고 있는 책들':'지금 읽고 있는 책들'} <span class="tag" style="background:var(--navy)">${list.length}권${tg?` · 그룹 ${new Set(list.map(b=>(b.group||'').trim()||'그룹 미지정')).size}개`:''}</span></h3>
+    <div id="readingList">${readingListHTML(kind)}</div></div>`;
 }
 function groupList(){
   const gs=[...new Set(S.books.filter(x=>x.kind==='together'&&x.group).map(x=>x.group))];
@@ -607,13 +616,14 @@ function bookForm(b, isNew){
   return `<div class="card bookform" data-id="${esc(b.id||'')}" data-kind="${esc(b.kind)}">
     <h3>${isNew?'새로 읽기 시작':'읽는 중'}${isNew?'<span class="tag">NEW</span>':''}</h3>
     ${together?`<div class="row"><label>함께 읽는 그룹</label><div class="grow">
-        <input class="field" data-f="group" list="groupList" placeholder="그룹 이름을 적어 주세요 (처음이면 새로 만들어져요)" value="${esc(b.group||'')}" maxlength="30"></div></div>
+        <input class="field" data-f="group" list="groupList" placeholder="그룹 이름" value="${esc(b.group||'')}" maxlength="30">
+        <span class="mini">전체 페이지</span><input class="field num" type="number" inputmode="numeric" min="1" data-f="total" placeholder="쪽" value="${esc(b.total||'')}"></div></div>
       <div class="row"><label>책을 추천한 사람</label><div class="grow">
         <input class="field" data-f="recName" placeholder="이름을 적어 주세요" value="${esc(b.recName||'')}" maxlength="30"></div></div>`:''}
     <div class="row"><label>${together?'책 제목':'지금 잡은 책'}</label><div class="grow"><input class="field" data-f="title" placeholder="책 제목" value="${esc(b.title||'')}" maxlength="100">
       ${together?'':`<span class="mini">전체 페이지</span><input class="field num" type="number" inputmode="numeric" min="1" data-f="total" placeholder="쪽" value="${esc(b.total||'')}">`}</div></div>
     <div class="row"><label>읽기 시작한 날</label><div class="grow"><input class="field" type="date" data-f="start" value="${esc(b.start||'')}"></div></div>
-    ${together?'':`<div class="row"><label>현재 읽은 페이지</label><div class="grow"><input class="field num" type="number" inputmode="numeric" min="0" data-f="cur" placeholder="쪽" value="${esc(b.cur||'')}"><span class="mini">쪽 읽었어요</span></div></div>`}
+    ${`<div class="row"><label>현재 읽은 페이지</label><div class="grow"><input class="field num" type="number" inputmode="numeric" min="0" data-f="cur" placeholder="쪽" value="${esc(b.cur||'')}"><span class="mini">쪽 읽었어요</span></div></div>`}
     <div class="row"><label>다 읽은 날</label><div class="grow"><input class="field" type="date" data-f="end" value="${esc(b.end||'')}">
         <button class="btn ok sm" data-act="complete" type="button">✔ 완료</button></div></div>
     <span class="block-l">인상 깊었던 문장</span>
@@ -693,11 +703,11 @@ function applyPending(){
 function commitBook(b,msg){
   b.title=(b.title||'').trim().replace(/\s+/g,' ');
   if(!b.title){ toast('책 제목을 입력해 주세요.',true); return null; }
-  if(b.kind==='alone'){
+  {
     const t=parseInt(b.total,10), c=parseInt(b.cur,10);
     b.total=t>0?String(t):''; b.cur=c>=0?String(c):'';
     if(t>0&&c>t){ toast('현재 읽은 페이지가 전체 페이지보다 많아요.',true); return null; }
-  } else { b.total=''; b.cur=''; }
+  }
   if(!b.id) b.id=newId();
   b.updated=nowStr();
   b.recType=''; if(b.kind!=='together'){ b.recName=''; b.share=''; b.group=''; } else { b.group=(b.group||'').trim(); b.recName=(b.recName||'').trim(); }
@@ -794,7 +804,7 @@ $('#content').addEventListener('click', e=>{
     if(!(b.title||'').trim()){ toast('책 제목을 먼저 적어 주세요.',true); return; }
     if(b.start && b.end && b.end<b.start){ toast('다 읽은 날이 읽기 시작한 날보다 빨라요.',true); return; }
     b.done=true; if(!b.end) b.end=today();
-    if(b.kind==='alone'&&parseInt(b.total,10)>0) b.cur=String(parseInt(b.total,10));
+    if(parseInt(b.total,10)>0) b.cur=String(parseInt(b.total,10));
     const saved=commitBook(b,null);
     if(saved){ toast(`『${saved.title}』을(를) 다 읽은 책에 담았어요 🎉`); render(); }
     return;
