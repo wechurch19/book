@@ -79,6 +79,14 @@ select.field{background:#fff}
 button.gm{cursor:pointer;font:inherit;font-size:14px}
 button.gm:hover{background:var(--sky);border-color:var(--navy)}
 .invpanel{background:#f6f8fc;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}
+.pubbox{border-top:1px dashed var(--line);margin-top:6px;padding-top:12px}
+.pubchips{display:flex;gap:8px}
+.mrow{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;overflow:hidden}
+.mrow>button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:0;padding:14px 16px;font:inherit;cursor:pointer;color:var(--text)}
+.mrow>button:hover{background:var(--sky)}
+.mrow .mn{font-weight:700;color:var(--navy);font-size:16.5px}
+.mrow .md{font-size:13px;color:var(--sub);white-space:nowrap}
+.mrow .mb{padding:4px 16px 14px;border-top:1px dashed var(--line)}
 .bests{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
 @media(min-width:760px){.bests{grid-template-columns:repeat(4,1fr);gap:16px}}
 .bk{position:relative;display:block;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 10px 12px;text-decoration:none;color:var(--text);box-shadow:0 1px 3px rgba(20,41,91,.05)}
@@ -235,7 +243,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
    설정: 구글 Apps Script 웹앱 URL을 아래에 붙여넣으세요.
    비워 두면 이 기기(브라우저)에만 저장되는 '미리보기 모드'로 동작합니다.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbytnTMSKJ1zE8KHuTzGhyDlln6QbCq4PI_S-igeYmaivxSsvFRRJo1IpuhgnwSPLN55/exec';
+const API_URL = '';
 
 /* ---------- 상태 ---------- */
 const S = { openBook:null, admin:false, adm:{members:[],intros:[],books:[]}, admUser:'', admKind:'alone', editIntro:false, name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
@@ -244,9 +252,10 @@ const TABS = [
   {id:'road',     label:'독서의 길', icon:'🛤'},
   {id:'alone',    label:'혼자 읽기', icon:'📖'},
   {id:'together', label:'함께 읽기', icon:'👥'},
-  {id:'manage',   label:'독서 관리', icon:'🗂'}
+  {id:'manage',   label:'독서 관리', icon:'🗂'},
+  {id:'members',  label:'가입 멤버', icon:'🧑‍🤝‍🧑'}
 ];
-const ADMIN_TABS=[{id:'aintro',label:'사용자 자기 소개',icon:'👤'},{id:'abooks',label:'읽은 책 보기',icon:'📚'}];
+const ADMIN_TABS=[{id:'aintro',label:'사용자 자기 소개',icon:'👤'},{id:'abooks',label:'읽은 책 보기',icon:'📚'},{id:'agroups',label:'그룹 관리',icon:'👥'}];
 const REC_TYPES = ['모임 회원','목회자','지인·가족','기타'];
 
 const $ = (s, r=document) => r.querySelector(s);
@@ -286,7 +295,8 @@ function mockApi(q){
     books:d.books.filter(b=>b.owner===name),
     shared:d.books.filter(b=>b.share).map(b=>({name:b.owner,title:b.title,text:b.share,when:b.updated||''}))
   });
-  if(/^(groups|gCreate|gInvite|gRespond|gLeader|gRound|gEdit|gRecord)$/.test(q.action)) return Promise.resolve({ok:false,code:'MOCK',error:'미리보기 모드에서는 그룹을 쓸 수 없어요.'});
+  if(/^(groups|gCreate|gInvite|gRespond|gLeader|gRound|gEdit|gRecord|adminGroups|aGroupSave|aGroupDelete)$/.test(q.action)) return Promise.resolve({ok:false,code:'MOCK',error:'미리보기 모드에서는 그룹을 쓸 수 없어요.'});
+  if(q.action==='members'){ const d=mockLoad(); return Promise.resolve({ok:true,members:Object.keys(d.members||{}).map(n=>{ const i=(d.intros||{})[n]||{}; return {name:n,date:'',has:!!(i.a1||i.a2||i.a3),pub:true,a1:i.a1,a2:i.a2,a3:i.a3}; })}); }
   if(q.action==='best') return Promise.resolve({ok:true,date:'',days:30,list:[{rank:1,title:'미리보기 예시 책',author:'홍길동',publisher:'예시출판',year:'2024',loans:1234,img:'',link:''},{rank:2,title:'두 번째 책',author:'김작가',publisher:'예시',year:'2023',loans:980,img:'',link:''}]});
   return new Promise(res=>setTimeout(()=>{
     if(q.action==='adminData'){
@@ -389,7 +399,7 @@ async function enter(name,pw,register){
   S.admin=false; S.name=name; S.pw=pw; S.ready=false; S.loaded=false;
   $('#gate').classList.add('hide'); $('#main').classList.remove('hide');
   $('#whoName').textContent=name+' 님';
-  buildNav(); gInit();
+  buildNav(); gInit(); mInit();
   // 이 기기에서 이미 입장한 적이 있고 비밀번호 확인값이 맞으면 → 저장해 둔 내용을 바로 보여줘요
   let h=''; try{ h=await sha(name+'|'+pw); }catch(e){}
   const c=cacheGet(name);
@@ -445,7 +455,8 @@ async function enterAdmin(pw){
   let c=null; try{ c=JSON.parse(localStorage.getItem('bc_admin')); }catch(e){}
   const fast=!!(h&&c&&c.h===h&&c.data);
   S.adm=fast?c.data:{members:[],intros:[],books:[]}; S.loaded=fast;
-  S.admUser=''; S.admKind='alone'; S.ready=true; S.dirty=false;
+  S.admUser=''; S.admKind='alone'; S.apw=pw; S.AG={list:[],people:[],loaded:false,open:null,err:'',openPast:{},t:0};
+  S.ready=true; S.dirty=false;
   $('#gPw').value=''; go('aintro');
 
   let r;
@@ -472,12 +483,12 @@ $('#gateForm').addEventListener('submit', e=>{
 });
 
 function loadBundle(d){
-  S.intro={a1:d.intro.인생책||d.intro.a1||'', a2:d.intro.읽게된계기||d.intro.a2||'', a3:d.intro.인생이된이유||d.intro.a3||''};
+  S.intro={a1:d.intro.인생책||d.intro.a1||'', a2:d.intro.읽게된계기||d.intro.a2||'', a3:d.intro.인생이된이유||d.intro.a3||'', pub:(d.intro.공개==='비공개'||d.intro.pub==='N')?'N':'Y'};
   S.others=d.others||[]; S.books=d.books||[]; S.shared=d.shared||[];
 }
 
 function logout(){
-  S.G=null; S.name=S.pw=''; S.admin=false; S.editIntro=false; S.ready=false; S.loaded=false; Q.failed=false; Q.fails=0; closeModal(); $('#sync').classList.add('hide');
+  S.M=null; S.G=null; S.AG=null; S.apw=''; S.name=S.pw=''; S.admin=false; S.editIntro=false; S.ready=false; S.loaded=false; Q.failed=false; Q.fails=0; closeModal(); $('#sync').classList.add('hide');
   $('#main').classList.add('hide'); $('#gate').classList.remove('hide');
   gateMode(false); $('#gName').value=localStorage.getItem('bc_last_name')||''; $('#gPw').value='';
 }
@@ -500,9 +511,11 @@ function go(tab){
 function render(){
   S.dirty=false;
   const c=$('#content');
-  c.innerHTML = ({home:viewBest, road:viewRoad, aintro:viewAdminIntro, abooks:viewAdminBooks, intro:viewIntro, alone:()=>viewReading('alone'), together:()=>viewReading('together'), manage:viewManage})[S.tab]();
+  c.innerHTML = ({home:viewBest, road:viewRoad, aintro:viewAdminIntro, abooks:viewAdminBooks, agroups:viewAdminGroups, intro:viewIntro, alone:()=>viewReading('alone'), together:()=>viewReading('together'), manage:viewManage, members:viewMembers})[S.tab]();
   if(S.tab==='home') ensureBest();
   if(S.tab==='together') gEnsure();
+  if(S.tab==='agroups') agEnsure();
+  if(S.tab==='members') mEnsure();
 }
 
 /* ---------- 1) 자기 소개 ---------- */
@@ -533,30 +546,32 @@ function viewRoad(){
 }
 
 function hasIntro(){ return !!(S.intro.a1||S.intro.a2||S.intro.a3); }
+function pubChips(v){
+  const on=v==='N'?'N':'Y';
+  return `<div class="pubbox"><div class="block-l" style="margin-bottom:6px">공개 설정</div>
+    <div class="pubchips"><button type="button" class="chip${on==='Y'?' on':''}" data-act="introPub" data-v="Y">🔓 공개</button><button type="button" class="chip${on==='N'?' on':''}" data-act="introPub" data-v="N">🔒 비공개</button></div>
+    <p class="hint2" style="margin:6px 0 0">${on==='Y'?'가입 멤버가 내 자기 소개를 볼 수 있어요.':'가입 멤버에게는 보이지 않아요. (관리자는 볼 수 있어요)'}</p></div>`;
+}
 function viewIntro(){
   const qs=[
     ['a1','나의 인생책은?','인생책의 제목과 저자를 적어 주세요.'],
     ['a2','이 책을 읽게 된 계기?','어떻게 이 책을 만나게 되었나요?'],
     ['a3','인생이 된 이유','이 책이 왜 나의 인생책이 되었나요?']
   ];
-  const others=S.others.length ? `<h3 class="sec-title">함께하는 분들의 인생책</h3>`+S.others.map(o=>`
-    <div class="card"><h3>${esc(o.name)}</h3>
-      ${o.a1?`<div class="lbl">나의 인생책</div><p class="txt">${esc(o.a1)}</p>`:''}
-      ${o.a2?`<div class="lbl">읽게 된 계기</div><p class="txt">${esc(o.a2)}</p>`:''}
-      ${o.a3?`<div class="lbl">인생이 된 이유</div><p class="txt">${esc(o.a3)}</p>`:''}
-    </div>`).join('') : '';
   if(!S.loaded) return `<h2 class="page">자기 소개</h2><p class="lead">${esc(S.name)} 님의 인생책 이야기를 들려주세요.</p>${loadBar()}${skeleton()}`;
   const editing = S.editIntro || !hasIntro();
   const body = editing ? `<div class="card" id="introCard">
       ${qs.map(([k,q,ph],i)=>`<div style="margin-bottom:16px"><div class="q"><i>${i+1}</i>${q}</div>
         <textarea class="field" data-f="${k}" placeholder="${ph}">${esc(S.intro[k])}</textarea></div>`).join('')}
+      ${pubChips(S.pubSel||S.intro.pub)}
       <div class="actions">${hasIntro()?'<button class="btn ghost" data-act="cancelIntro">취소</button>':''}<button class="btn" data-act="saveIntro">저장하기</button></div>
     </div>` : `<div class="card">
       ${qs.map(([k,q],i)=>`<div style="margin-bottom:16px"><div class="q"><i>${i+1}</i>${q}</div>
         ${S.intro[k]?`<p class="txt" style="padding-left:32px">${esc(S.intro[k])}</p>`:'<p class="txt" style="padding-left:32px;color:var(--sub)">작성하지 않았어요.</p>'}</div>`).join('')}
+      ${pubChips(S.intro.pub)}
       <div class="actions"><button class="btn" data-act="editIntro">✏ 수정하기</button></div>
     </div>`;
-  return `<h2 class="page">자기 소개</h2><p class="lead">${esc(S.name)} 님의 인생책 이야기를 들려주세요.</p>${body}${others}`;
+  return `<h2 class="page">자기 소개</h2><p class="lead">${esc(S.name)} 님의 인생책 이야기를 들려주세요.</p>${body}`;
 }
 
 /* ---------- 관리자 모드 ---------- */
@@ -570,7 +585,7 @@ function viewAdminIntro(){
   return `<h2 class="page">사용자 자기 소개</h2><p class="lead">전체 ${names.length}명 · 작성 ${written}명</p>`+
     (names.length?names.map(n=>{
       const i=map[n]||{};
-      return `<div class="card"><h3>${esc(n)}</h3>`+
+      return `<div class="card"><h3>${esc(n)}${i.pub===false?' <span class="badge">🔒 비공개</span>':''}</h3>`+
         ((i.a1||i.a2||i.a3)?`
         <div class="lbl">나의 인생책</div><p class="txt">${esc(i.a1||'-')}</p>
         <div class="lbl">읽게 된 계기</div><p class="txt">${esc(i.a2||'-')}</p>
@@ -606,6 +621,149 @@ function viewAdminBooks(){
       <button class="chip${S.admKind==='together'?' on':''}" data-act="admKind" data-id="together">함께 읽기<em>${cnt('together')}</em></button>
     </div>${cards}`;
 }
+
+
+/* ---------- 가입 멤버 ---------- */
+const MKEY='bc_m_';
+function mInit(){ let c=null; try{ c=JSON.parse(localStorage.getItem(MKEY+S.name)||'null'); }catch(e){} S.M={list:(c&&c.list)||[],loaded:false,open:null,err:'',t:0}; }
+async function mLoad(){
+  if(!S.name||S.admin||!S.M) return;
+  const r=await api('members');
+  if(!S.M) return;
+  if(r&&r.ok){ S.M.list=r.members||[]; S.M.loaded=true; S.M.err=''; S.M.t=Date.now(); try{ localStorage.setItem(MKEY+S.name,JSON.stringify({list:S.M.list})); }catch(e){} }
+  else if(!S.M.loaded&&!S.M.list.length) S.M.err=(r&&r.net)?'서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.':(r&&/알 수 없는 요청/.test(r.error||''))?'서버가 아직 이 기능을 몰라요. Code.gs를 새 버전으로 배포했는지 확인해 주세요.':(r&&r.error)||'멤버를 불러오지 못했어요.';
+  if(S.tab==='members'){ const a=document.activeElement; if(!(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName))) render(); }
+}
+function mEnsure(){ if(!S.M) return; if(!S.M.loaded||Date.now()-S.M.t>2000) mLoad(); }
+function viewMembers(){
+  const M=S.M; if(!M) return '';
+  const L=M.list;
+  const rows=L.map(m=>{
+    const me=m.name===S.name, open=M.open===m.name;
+    let body='';
+    if(open){
+      const a=me?S.intro:m, has=me?hasIntro():m.has, pub=me?S.intro.pub!=='N':m.pub;
+      if(!has) body='<p class="txt" style="color:var(--sub);margin:0">아직 자기 소개를 쓰지 않았어요.</p>';
+      else if(!pub&&!me) body='<p class="txt" style="color:var(--sub);margin:0">🔒 비공개로 설정되어 있어요.</p>';
+      else body=`${me&&!pub?'<p class="hint2" style="margin:0 0 8px">🔒 지금 비공개예요. 다른 멤버에게는 보이지 않아요.</p>':''}
+        ${a.a1?`<div class="lbl">나의 인생책</div><p class="txt">${esc(a.a1)}</p>`:''}
+        ${a.a2?`<div class="lbl">읽게 된 계기</div><p class="txt">${esc(a.a2)}</p>`:''}
+        ${a.a3?`<div class="lbl">인생이 된 이유</div><p class="txt">${esc(a.a3)}</p>`:''}`;
+    }
+    return `<div class="mrow${open?' open':''}"><button type="button" data-act="mbOpen" data-name="${esc(m.name)}"><span class="mn">${esc(m.name)}${me?' <span class="badge">나</span>':''}</span><span class="md">${m.date?'등록 '+fmtDate(m.date):''} ${open?'▲':'▼'}</span></button>${open?`<div class="mb">${body}</div>`:''}</div>`;
+  }).join('');
+  return `<h2 class="page">가입 멤버</h2><p class="lead">${L.length?`함께하는 ${L.length}명이에요. `:''}이름을 누르면 자기 소개를 볼 수 있어요.</p>
+    ${M.err?`<div class="card"><p style="margin:0">${esc(M.err)}</p><div class="actions"><button class="btn ghost sm" data-act="mbRetry" type="button">다시 시도</button></div></div>`:''}
+    ${!M.loaded&&!M.err&&!L.length?loadBar('멤버를 불러오는 중이에요…')+skeleton():''}
+    ${rows||(M.loaded?'<div class="empty">아직 가입한 멤버가 없어요.</div>':'')}`;
+}
+
+/* ---------- 관리자: 그룹 관리 ---------- */
+function agApply(r){ S.AG.list=r.groups||[]; S.AG.people=r.people||[]; S.AG.loaded=true; S.AG.err=''; S.AG.t=Date.now(); }
+function agRender(force){
+  if(S.tab!=='agroups') return;
+  const a=document.activeElement;
+  if(!force&&a&&$('#content').contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  render();
+}
+async function agLoad(){
+  if(!S.admin||!S.AG) return;
+  const r=await api('adminGroups',{adminPw:S.apw});
+  if(!S.admin||!S.AG) return;
+  if(r&&r.ok) agApply(r);
+  else if(!S.AG.loaded) S.AG.err=(r&&r.code==='MOCK')?'미리보기 모드에서는 쓸 수 없어요.':((r&&/알 수 없는 요청/.test(r.error||''))?'서버가 아직 그룹 관리를 몰라요. Code.gs를 새 버전으로 배포해 주세요.':(r&&r.error)||'그룹을 불러오지 못했어요.');
+  agRender();
+}
+function agEnsure(){ if(!S.AG) return; if(!S.AG.loaded||Date.now()-S.AG.t>5000) agLoad(); }
+async function agDo(action,payload,okMsg,btn){
+  const old=btn&&btn.textContent; if(btn){ btn.disabled=true; btn.textContent='저장 중…'; }
+  const r=await api(action,Object.assign({adminPw:S.apw},payload));
+  if(!S.AG) return;
+  if(r&&r.ok){ agApply(r); if(okMsg) toast(okMsg); agRender(true); return true; }
+  toast((r&&r.error)||'저장하지 못했어요.',true);
+  if(btn){ btn.disabled=false; btn.textContent=old; }
+  if(r&&r.code==='GONE') agLoad();
+  return false;
+}
+function viewAdminGroups(){
+  const A=S.AG; if(!A) return '';
+  if(A.open){ const g=A.list.find(x=>x.id===A.open); if(g) return viewAGroup(g); A.open=null; }
+  const cards=A.list.map(g=>{
+    const n=g.members.filter(m=>m.status==='참여').length, p=g.members.length-n, c=g.cur;
+    return `<button class="gcard" data-act="agOpen" data-id="${esc(g.id)}" type="button"><b>${esc(g.name)}</b>
+      <div class="gsub">그룹장 ${esc(g.leader)} · 멤버 ${n}명${p?` · 초대중 ${p}명`:''} · 지난 기록 ${g.past.length}개</div>
+      <div class="gsub">${c?`읽는 책 ${bookLine(c)} · 범위 ${esc(c.range)}`:'아직 읽을 범위가 정해지지 않았어요'}</div></button>`;
+  }).join('');
+  return `<h2 class="page">그룹 관리</h2><p class="lead">함께 읽기에서 만들어진 모든 그룹이에요. 그룹을 눌러 수정하거나 삭제할 수 있어요.</p>
+    ${A.err?`<div class="card"><p style="margin:0">${esc(A.err)}</p><div class="actions"><button class="btn ghost sm" data-act="agRetry" type="button">다시 시도</button></div></div>`:''}
+    ${!A.loaded&&!A.err?loadBar('그룹을 불러오는 중이에요…')+skeleton():''}
+    ${cards||(A.loaded?'<div class="empty">아직 만들어진 그룹이 없어요.</div>':'')}`;
+}
+function viewAGroup(g){
+  const A=S.AG, c=g.cur, act=g.members.filter(m=>m.status==='참여'), n=act.length;
+  const inGroup=new Set(g.members.map(m=>m.name)), addable=A.people.filter(p=>!inGroup.has(p));
+  const ordered=g.members.slice().sort((a,b)=>(b.name===g.leader)-(a.name===g.leader));
+  const rows=ordered.map(m=>`<div class="gcheck"><span>${m.name===g.leader?'👑 ':''}${esc(m.name)}${m.status==='초대'?' <span class="gsub" style="display:inline">(초대중)</span>':''}</span>
+    ${m.name===g.leader?'<span class="gsub" style="margin:0">그룹장</span>':`<button class="btn danger sm" data-act="agRemove" data-who="${esc(m.name)}" type="button">${m.status==='초대'?'초대 취소':'내보내기'}</button>`}</div>`).join('');
+  let status='';
+  if(c){
+    const done=act.filter(m=>gRec(c,m.name).read);
+    status=`<div class="card"><h3>이번 주 현황 <span class="tag" style="background:var(--ok)">${done.length}/${n}명 완료</span></h3>
+      ${done.length?done.map(m=>`<span class="gm" style="border-color:var(--ok);color:var(--ok);font-weight:700">✔ ${esc(m.name)}</span>`).join(''):'<p class="hint2" style="margin:0">아직 읽기를 완료한 사람이 없어요.</p>'}
+      ${c.recs.filter(r=>r.quote||r.question).map(r=>storyHTML(r.name,r)).join('')}</div>`;
+  }
+  const past=g.past.length?`<h3 class="sec-title">지난 기록 (${g.past.length})</h3>`+g.past.map(p=>{
+    const open=A.openPast[p.id], rd=p.recs.filter(r=>r.read);
+    const body=open?`<div class="pb"><p class="gsub">${rd.length?`읽기 완료 ${rd.length}명 · ${rd.map(r=>esc(r.name)).join(', ')}`:'읽기 완료를 누른 사람이 없어요'}</p>
+      ${p.recs.filter(r=>r.quote||r.question).map(r=>storyHTML(r.name,r)).join('')||'<p class="gsub">남긴 문장이나 질문이 없어요.</p>'}</div>`:'';
+    return `<div class="gpast"><button data-act="agPast" data-id="${esc(p.id)}" type="button"><span><b>${bookLine(p)}</b><br><span class="gsub">📖 ${esc(p.range)}</span></span><span class="gsub" style="margin:0;white-space:nowrap">${gDay(p.date)} ${open?'▲':'▼'}</span></button>${body}</div>`;
+  }).join(''):'';
+  return `<div class="actions" style="justify-content:space-between;margin:0 0 10px"><button class="btn ghost sm" data-act="agBack" type="button">← 그룹 목록</button><button class="btn danger sm" data-act="agDelete" type="button">그룹 삭제</button></div>
+    <h2 class="page" style="margin-top:0">${esc(g.name)}</h2>
+    <div class="card"><h3>그룹 이름 수정</h3><div class="grow" style="display:flex;gap:8px"><input class="field" id="agName" maxlength="30" value="${esc(g.name)}" style="flex:1"><button class="btn sm" data-act="agRename" type="button">저장</button></div></div>
+    <div class="card"><h3>멤버 관리 <span class="tag" style="background:var(--navy)">${n}명</span></h3>${rows}
+      ${act.length>1?`<span class="block-l" style="margin-top:14px">그룹장 변경</span><div class="grow" style="display:flex;gap:8px"><select class="field" id="agLeadSel" style="flex:1">${act.filter(m=>m.name!==g.leader).map(m=>`<option value="${esc(m.name)}">${esc(m.name)}</option>`).join('')}</select><button class="btn ghost sm" data-act="agLeader" type="button">그룹장으로 정하기</button></div>`:''}
+      ${addable.length?`<span class="block-l" style="margin-top:14px">멤버 바로 추가</span><div class="grow" style="display:flex;gap:8px"><select class="field" id="agAddSel" style="flex:1">${addable.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select><button class="btn ghost sm" data-act="agAdd" type="button">추가</button></div><p class="hint2" style="margin:6px 0 0">추가하면 초대 없이 바로 그룹원이 돼요.</p>`:''}</div>
+    <div class="card"><h3>읽고 있는 책 · 이번 주 범위 수정</h3>
+      <div class="row"><label>제목</label><div class="grow"><input class="field" id="agBook" maxlength="100" value="${esc(c?c.book:'')}"></div></div>
+      <div class="row"><label>저자</label><div class="grow"><input class="field" id="agAuthor" maxlength="60" value="${esc(c?c.author:'')}"></div></div>
+      <div class="row"><label>출판사</label><div class="grow"><input class="field" id="agPub" maxlength="60" value="${esc(c?c.publisher:'')}"></div></div>
+      <div class="row"><label>이번 주 읽을 범위</label><div class="grow"><input class="field" id="agRange" maxlength="100" value="${esc(c?c.range:'')}"></div></div>
+      <div class="actions"><button class="btn sm" data-act="agRound" type="button">저장</button></div>
+      <p class="hint2" style="margin:8px 0 0">지금 내용만 고쳐요. 읽기 완료와 기록은 그대로 남아요.</p></div>
+    ${status}${past}`;
+}
+function agAct(act,el){
+  const A=S.AG; if(!A) return false;
+  if(act==='agRetry'){ A.err=''; agRender(true); agLoad(); return true; }
+  if(act==='agOpen'){ A.open=el.dataset.id; A.openPast={}; render(); window.scrollTo(0,0); return true; }
+  if(act==='agBack'){ A.open=null; render(); return true; }
+  if(act==='agPast'){ A.openPast[el.dataset.id]=!A.openPast[el.dataset.id]; render(); return true; }
+  const g=A.list.find(x=>x.id===A.open); if(!g) return false;
+  const v=id=>(($('#'+id)||{}).value||'').replace(/\s+/g,' ').trim();
+  if(act==='agRename'){ const nm=v('agName'); if(!nm){ toast('그룹 이름을 적어 주세요.',true); return true; } if(nm===g.name){ toast('이름이 그대로예요.'); return true; } agDo('aGroupSave',{op:'rename',gid:g.id,gname:nm},'이름을 바꿨어요 ✔',el); return true; }
+  if(act==='agLeader'){ const w=v('agLeadSel'); if(!w) return true; if(!confirm(`${w} 님을 이 그룹의 그룹장으로 정할까요?`)) return true; agDo('aGroupSave',{op:'leader',gid:g.id,who:w},'그룹장을 바꿨어요 👑',el); return true; }
+  if(act==='agAdd'){ const w=v('agAddSel'); if(!w) return true; agDo('aGroupSave',{op:'add',gid:g.id,who:w},`${w} 님을 추가했어요 ✔`,el); return true; }
+  if(act==='agRemove'){ const w=el.dataset.who; if(!confirm(`${w} 님을 이 그룹에서 ${g.members.find(m=>m.name===w&&m.status==='초대')?'초대 취소':'내보낼'}까요?`)) return true; agDo('aGroupSave',{op:'remove',gid:g.id,who:w},'처리했어요 ✔',el); return true; }
+  if(act==='agRound'){
+    const f={book:v('agBook'),author:v('agAuthor'),publisher:v('agPub'),range:v('agRange')};
+    if(!f.book){ toast('책 제목을 적어 주세요.',true); return true; }
+    if(!f.range){ toast('이번 주 읽을 범위를 적어 주세요.',true); return true; }
+    agDo('aGroupSave',Object.assign({op:'round',gid:g.id,id:gRid()},f),'저장했어요 ✔',el); return true;
+  }
+  if(act==='agDelete'){
+    if(!confirm(`'${g.name}' 그룹을 삭제할까요?\n멤버, 이번 주 기록, 지난 기록이 모두 사라지고 되돌릴 수 없어요.`)) return true;
+    const gid=g.id; A.list=A.list.filter(x=>x.id!==gid); A.open=null; render();
+    api('aGroupDelete',{adminPw:S.apw,gid}).then(r=>{
+      if(!S.AG) return;
+      if(r&&r.ok){ agApply(r); toast('그룹을 삭제했어요.'); } else { toast((r&&r.error)||'삭제하지 못했어요.',true); agLoad(); }
+      agRender(true);
+    });
+    return true;
+  }
+  return false;
+}
+
 $('#content').addEventListener('input',()=>{ S.dirty=true; });
 $('#content').addEventListener('change',e=>{ if(e.target.id==='admUser'){ S.admUser=e.target.value; render(); } });
 
@@ -1045,16 +1203,29 @@ $('#content').addEventListener('click', e=>{
   const el=e.target.closest('[data-act]'); if(!el) return;
   const act=el.dataset.act;
 
+  if(act.startsWith('ag')&&agAct(act,el)) return;
   if(act[0]==='g'&&act.length>3&&gAct(act,el)) return;
   if(act==='mg'){ S.mg=el.dataset.id; render(); return; }
 
   if(act==='toggleBook'){ S.openBook=(S.openBook===el.dataset.id)?null:el.dataset.id; $('#readingList').innerHTML=readingListHTML(); return; }
   if(act==='bestRetry'){ S.bestErr=''; render(); ensureBest(true); return; }
   if(act==='admKind'){ S.admKind=el.dataset.id; render(); return; }
-  if(act==='editIntro'){ S.editIntro=true; render(); return; }
-  if(act==='cancelIntro'){ S.editIntro=false; render(); return; }
+  if(act==='editIntro'){ S.editIntro=true; S.pubSel=null; render(); return; }
+  if(act==='cancelIntro'){ S.editIntro=false; S.pubSel=null; render(); return; }
+  if(act==='introPub'){
+    const v=el.dataset.v;
+    if(el.closest('#introCard')){                       // 쓰는 중: 저장할 때 같이 반영돼요 (쓰던 글이 지워지지 않게 화면 일부만 바꿔요)
+      S.pubSel=v; const box=el.closest('.pubbox'); box.outerHTML=pubChips(v); return;
+    }
+    if(S.intro.pub===v) return;                         // 보기 화면: 바로 저장
+    S.intro.pub=v; enqueue('saveIntro',{a1:S.intro.a1,a2:S.intro.a2,a3:S.intro.a3,pub:v});
+    toast(v==='Y'?'자기 소개를 공개했어요 🔓':'자기 소개를 비공개로 바꿨어요 🔒'); render(); return;
+  }
+  if(act==='mbOpen'){ S.M.open=(S.M.open===el.dataset.name)?null:el.dataset.name; render(); return; }
+  if(act==='mbRetry'){ S.M.err=''; render(); mLoad(); return; }
   if(act==='saveIntro'){
     const v={}; $('#introCard').querySelectorAll('[data-f]').forEach(t=>v[t.dataset.f]=t.value.trim());
+    v.pub=S.pubSel||S.intro.pub||'Y'; S.pubSel=null;
     S.intro=v; S.editIntro=false; enqueue('saveIntro',v); toast('자기 소개를 저장했어요 ✔'); render();
     return;
   }
