@@ -80,6 +80,9 @@ button.gm{cursor:pointer;font:inherit;font-size:14px}
 button.gm:hover{background:var(--sky);border-color:var(--navy)}
 .invpanel{background:#f6f8fc;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}
 .mrow .mn small{display:block;font-weight:400;font-size:13px;color:var(--sub);margin-top:2px}
+.ndot{position:absolute;top:2px;right:calc(50% - 22px);min-width:16px;height:16px;padding:0 4px;border-radius:9px;background:#d33;color:#fff;font:700 11px/16px sans-serif;text-align:center;font-style:normal}
+#nav .ndot,#tabbar button{position:relative}
+#nav .ndot{position:static;display:inline-block;margin-left:5px}
 .mbook{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:15px}
 .mbook:last-child{border-bottom:0}
 .dtitle{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;background:none;border:0;padding:0;text-align:left;cursor:pointer;font:inherit;color:inherit}
@@ -258,7 +261,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
    설정: 구글 Apps Script 웹앱 URL을 아래에 붙여넣으세요.
    비워 두면 이 기기(브라우저)에만 저장되는 '미리보기 모드'로 동작합니다.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbwuVZXbfUVKBwWIODaszahi1yupvPw_DUqVvmqDcNgjM2zhSCDc4uWQbfpRi3NK8LG8/exec';
+const API_URL = '';
 
 /* ---------- 상태 ---------- */
 const S = { openBook:null, admin:false, adm:{members:[],intros:[],books:[]}, admUser:'', admKind:'alone', editIntro:false, name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
@@ -464,7 +467,7 @@ async function enterAdmin(pw){
   S.admin=true; S.name=''; S.pw=''; S.ready=false; S.loaded=false;
   $('#gate').classList.add('hide'); $('#main').classList.remove('hide');
   $('#whoName').innerHTML='관리자<span class="who-admin">관리자 모드</span>';
-  buildNav();
+  buildNav(); invBadge();
   // 이 기기에서 본 적이 있고 비밀번호가 맞으면 저장해 둔 내용을 바로 보여줘요
   let h=''; try{ h=await sha('admin|'+pw); }catch(e){}
   let c=null; try{ c=JSON.parse(localStorage.getItem('bc_admin')); }catch(e){}
@@ -835,7 +838,8 @@ function rAct(act,el){
 /* 보고 있는 동안 다른 사람의 변화(초대, 참여, 읽기 완료)가 20초 안에 보이게 */
 setInterval(()=>{
   if(document.hidden||!S.name||S.admin||!S.ready) return;
-  if(S.tab==='together'){ gLoad(); rLoad(); }
+  gLoad();
+  if(S.tab==='together') rLoad();
   else if(S.tab==='members') mLoad();
 },20000);
 
@@ -1007,7 +1011,12 @@ function gInit(fresh){
 }
 function gSave(){ try{ localStorage.setItem(GKEY+S.name,JSON.stringify({list:S.G.list,invites:S.G.invites,people:S.G.people})); }catch(e){} }
 function gApply(r){ S.G.list=r.groups||[]; S.G.invites=r.invites||[]; S.G.people=r.people||[]; S.G.loaded=true; S.G.err=''; S.G.t=Date.now(); gSave(); }
+function invBadge(){
+  const n=(S.G&&S.G.invites&&S.G.invites.length)||0;
+  document.querySelectorAll('[data-tab=together]').forEach(b=>{ let d=b.querySelector('.ndot'); if(n&&!S.admin){ if(!d){ d=document.createElement('i'); d.className='ndot'; b.appendChild(d); } d.textContent=n; } else if(d) d.remove(); });
+}
 function renderG(force){
+  invBadge();
   const el=$('#gSec'); if(!el) return;
   const a=document.activeElement;
   if(!force && a && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;   // 입력 중이면 화면을 건드리지 않아요
