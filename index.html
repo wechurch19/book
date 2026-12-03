@@ -79,6 +79,21 @@ select.field{background:#fff}
 button.gm{cursor:pointer;font:inherit;font-size:14px}
 button.gm:hover{background:var(--sky);border-color:var(--navy)}
 .invpanel{background:#f6f8fc;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}
+.mrow .mn small{display:block;font-weight:400;font-size:13px;color:var(--sub);margin-top:2px}
+.mbook{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:15px}
+.mbook:last-child{border-bottom:0}
+.dtitle{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;background:none;border:0;padding:0;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.dtitle h4{margin:0}.dtitle .arr{color:var(--sub);font-size:13px}
+.dtitle:hover h4{text-decoration:underline}
+.ddetail{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+.rcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;box-shadow:0 1px 3px rgba(20,41,91,.05)}
+.rtop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}.rtop b{font-size:17px;color:var(--navy)}
+.rst{font-size:12.5px;font-weight:700;border-radius:20px;padding:3px 10px;white-space:nowrap;background:var(--sky);color:var(--navy)}
+.rst.s-모집중{background:#e3f4ec;color:var(--ok)}.rst.s-모집완료{background:#fdf0d5;color:#8a6410}.rst.s-읽는중{background:var(--navy);color:#fff}.rst.s-완료{background:#eee;color:var(--sub)}
+.rform{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.nowrow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;font:inherit;color:var(--text)}
+button.nowrow{cursor:pointer}button.nowrow:hover{border-color:var(--navy)}
+.nowrow b{color:var(--navy)}
 .pubbox{border-top:1px dashed var(--line);margin-top:6px;padding-top:12px}
 .pubchips{display:flex;gap:8px}
 .mrow{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;overflow:hidden}
@@ -243,7 +258,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
    설정: 구글 Apps Script 웹앱 URL을 아래에 붙여넣으세요.
    비워 두면 이 기기(브라우저)에만 저장되는 '미리보기 모드'로 동작합니다.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbxCGLO6C-9HhE1PrhjZZbTJUBuZs0-Z0NATGmYHRAsH5_4Wq1J3bLPaeBsggvxUZSPl/exec';
+const API_URL = '';
 
 /* ---------- 상태 ---------- */
 const S = { openBook:null, admin:false, adm:{members:[],intros:[],books:[]}, admUser:'', admKind:'alone', editIntro:false, name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
@@ -261,7 +276,7 @@ const REC_TYPES = ['모임 회원','목회자','지인·가족','기타'];
 const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function today(){ const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
-function fmtDate(s){ if(!s) return ''; const p=s.split('-'); return p.length===3 ? `${p[0]}년 ${+p[1]}월 ${+p[2]}일` : s; }
+function fmtDate(s){ if(!s) return ''; s=String(s).slice(0,10); const p=s.split('-'); return p.length===3 ? `${p[0]}년 ${+p[1]}월 ${+p[2]}일` : s; }
 
 /* ---------- 통신 ---------- */
 async function api(action, payload){
@@ -295,7 +310,7 @@ function mockApi(q){
     books:d.books.filter(b=>b.owner===name),
     shared:d.books.filter(b=>b.share).map(b=>({name:b.owner,title:b.title,text:b.share,when:b.updated||''}))
   });
-  if(/^(groups|gCreate|gInvite|gRespond|gLeader|gRound|gEdit|gRecord|adminGroups|aGroupSave|aGroupDelete)$/.test(q.action)) return Promise.resolve({ok:false,code:'MOCK',error:'미리보기 모드에서는 그룹을 쓸 수 없어요.'});
+  if(/^(groups|gCreate|gInvite|gRespond|gLeader|gRound|gEdit|gRecord|adminGroups|aGroupSave|aGroupDelete|rList|rCreate|rEdit|rJoin|rStart|rFinish|rClose|rDelete)$/.test(q.action)) return Promise.resolve({ok:false,code:'MOCK',error:'미리보기 모드에서는 그룹을 쓸 수 없어요.'});
   if(q.action==='members'){ const d=mockLoad(); return Promise.resolve({ok:true,members:Object.keys(d.members||{}).map(n=>{ const i=(d.intros||{})[n]||{}; return {name:n,date:'',has:!!(i.a1||i.a2||i.a3),pub:true,a1:i.a1,a2:i.a2,a3:i.a3}; })}); }
   if(q.action==='best') return Promise.resolve({ok:true,date:'',days:30,list:[{rank:1,title:'미리보기 예시 책',author:'홍길동',publisher:'예시출판',year:'2024',loans:1234,img:'',link:''},{rank:2,title:'두 번째 책',author:'김작가',publisher:'예시',year:'2023',loans:980,img:'',link:''}]});
   return new Promise(res=>setTimeout(()=>{
@@ -399,7 +414,7 @@ async function enter(name,pw,register){
   S.admin=false; S.name=name; S.pw=pw; S.ready=false; S.loaded=false;
   $('#gate').classList.add('hide'); $('#main').classList.remove('hide');
   $('#whoName').textContent=name+' 님';
-  buildNav(); gInit(); mInit();
+  buildNav(); gInit(); mInit(); rInit();
   // 이 기기에서 이미 입장한 적이 있고 비밀번호 확인값이 맞으면 → 저장해 둔 내용을 바로 보여줘요
   let h=''; try{ h=await sha(name+'|'+pw); }catch(e){}
   const c=cacheGet(name);
@@ -417,7 +432,7 @@ async function enter(name,pw,register){
     S.name=r.name; loadBundle(r.data); S.loaded=true; applyPending(); cachePut({h:h||await sha(r.name+'|'+pw)});
     try{ localStorage.setItem('bc_last_name', S.name); }catch(e){}
     if(!S.dirty) render();
-    syncBadge(); pump(); ensureBest(); gLoad();
+    syncBadge(); pump(); ensureBest(); gLoad(); rLoad();
     if(pw==='1111') setTimeout(()=>toast('비밀번호를 ⚙ 설정에서 바꿔 주세요 🙂'),600);
     return;
   }
@@ -488,7 +503,7 @@ function loadBundle(d){
 }
 
 function logout(){
-  S.M=null; S.G=null; S.AG=null; S.apw=''; S.name=S.pw=''; S.admin=false; S.editIntro=false; S.ready=false; S.loaded=false; Q.failed=false; Q.fails=0; closeModal(); $('#sync').classList.add('hide');
+  S.R=null; S.M=null; S.G=null; S.AG=null; S.apw=''; S.name=S.pw=''; S.admin=false; S.editIntro=false; S.ready=false; S.loaded=false; Q.failed=false; Q.fails=0; closeModal(); $('#sync').classList.add('hide');
   $('#main').classList.add('hide'); $('#gate').classList.remove('hide');
   gateMode(false); $('#gName').value=localStorage.getItem('bc_last_name')||''; $('#gPw').value='';
 }
@@ -513,7 +528,7 @@ function render(){
   const c=$('#content');
   c.innerHTML = ({home:viewBest, road:viewRoad, aintro:viewAdminIntro, abooks:viewAdminBooks, agroups:viewAdminGroups, intro:viewIntro, alone:()=>viewReading('alone'), together:()=>viewReading('together'), manage:viewManage, members:viewMembers})[S.tab]();
   if(S.tab==='home') ensureBest();
-  if(S.tab==='together') gEnsure();
+  if(S.tab==='together'){ gEnsure(); rEnsure(); }
   if(S.tab==='agroups') agEnsure();
   if(S.tab==='members') mEnsure();
 }
@@ -635,28 +650,194 @@ async function mLoad(){
   if(S.tab==='members'){ const a=document.activeElement; if(!(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName))) render(); }
 }
 function mEnsure(){ if(!S.M) return; if(!S.M.loaded||Date.now()-S.M.t>2000) mLoad(); }
+function myDoneStats(){
+  const y=today().slice(0,4);
+  const list=S.books.filter(b=>b.done).map(b=>({t:b.title,e:b.end||(b.updated||'').slice(0,10),k:b.kind})).sort((p,q)=>(q.e||'')>(p.e||'')?1:-1);
+  return {total:list.length,year:list.filter(x=>(x.e||'').startsWith(y)).length,books:list};
+}
 function viewMembers(){
   const M=S.M; if(!M) return '';
   const L=M.list;
   const rows=L.map(m=>{
     const me=m.name===S.name, open=M.open===m.name;
+    const st=me?myDoneStats():{total:m.total||0,year:m.year||0,books:m.books};
     let body='';
     if(open){
       const a=me?S.intro:m, has=me?hasIntro():m.has, pub=me?S.intro.pub!=='N':m.pub;
-      if(!has) body='<p class="txt" style="color:var(--sub);margin:0">아직 자기 소개를 쓰지 않았어요.</p>';
-      else if(!pub&&!me) body='<p class="txt" style="color:var(--sub);margin:0">🔒 비공개로 설정되어 있어요.</p>';
-      else body=`${me&&!pub?'<p class="hint2" style="margin:0 0 8px">🔒 지금 비공개예요. 다른 멤버에게는 보이지 않아요.</p>':''}
+      let intro;
+      if(!has) intro='<p class="txt" style="color:var(--sub);margin:0">아직 자기 소개를 쓰지 않았어요.</p>';
+      else if(!pub&&!me) intro='<p class="txt" style="color:var(--sub);margin:0">🔒 자기 소개는 비공개로 설정되어 있어요.</p>';
+      else intro=`${me&&!pub?'<p class="hint2" style="margin:0 0 8px">🔒 지금 비공개예요. 다른 멤버에게는 보이지 않아요.</p>':''}
         ${a.a1?`<div class="lbl">나의 인생책</div><p class="txt">${esc(a.a1)}</p>`:''}
         ${a.a2?`<div class="lbl">읽게 된 계기</div><p class="txt">${esc(a.a2)}</p>`:''}
         ${a.a3?`<div class="lbl">인생이 된 이유</div><p class="txt">${esc(a.a3)}</p>`:''}`;
+      let books;
+      if(!pub&&!me) books='<p class="hint2" style="margin:0">🔒 비공개 멤버라서 읽은 책 제목은 볼 수 없어요. (읽은 권수만 보여요)</p>';
+      else if(!st.books||!st.books.length) books='<p class="hint2" style="margin:0">아직 다 읽은 책이 없어요.</p>';
+      else books=st.books.map(b=>`<div class="mbook"><span>『${esc(b.t)}』</span><span class="gsub" style="margin:0;white-space:nowrap">${b.e?fmtDate(b.e)+' · ':''}${b.k==='together'?'함께':'혼자'}</span></div>`).join('');
+      body=`<div class="mb">${intro}<div class="lbl" style="margin-top:14px">읽은 책 · 총 ${st.total}권</div>${books}</div>`;
     }
-    return `<div class="mrow${open?' open':''}"><button type="button" data-act="mbOpen" data-name="${esc(m.name)}"><span class="mn">${esc(m.name)}${me?' <span class="badge">나</span>':''}</span><span class="md">${m.date?'등록 '+fmtDate(m.date):''} ${open?'▲':'▼'}</span></button>${open?`<div class="mb">${body}</div>`:''}</div>`;
+    return `<div class="mrow${open?' open':''}"><button type="button" data-act="mbOpen" data-name="${esc(m.name)}"><span class="mn">${esc(m.name)}${me?' <span class="badge">나</span>':''}<small>📖 올해 ${st.year}권 · 총 ${st.total}권</small></span><span class="md">${m.date?'등록 '+fmtDate(m.date):''} ${open?'▲':'▼'}</span></button>${body}</div>`;
   }).join('');
-  return `<h2 class="page">가입 멤버</h2><p class="lead">${L.length?`함께하는 ${L.length}명이에요. `:''}이름을 누르면 자기 소개를 볼 수 있어요.</p>
+  return `<h2 class="page">가입 멤버</h2><p class="lead">${L.length?`함께하는 ${L.length}명이에요. `:''}이름을 누르면 자기 소개와 읽은 책을 볼 수 있어요.</p>
     ${M.err?`<div class="card"><p style="margin:0">${esc(M.err)}</p><div class="actions"><button class="btn ghost sm" data-act="mbRetry" type="button">다시 시도</button></div></div>`:''}
     ${!M.loaded&&!M.err&&!L.length?loadBar('멤버를 불러오는 중이에요…')+skeleton():''}
     ${rows||(M.loaded?'<div class="empty">아직 가입한 멤버가 없어요.</div>':'')}`;
 }
+
+
+/* ---------- 함께 읽을까요? (모집 → 읽는 중 → 읽기 완료) ---------- */
+const RKEY='bc_r_';
+const R_ACTS=new Set(['rCreate','rEditOpen','rEditCancel','rEditSave','rJoin','rLeave','rStart','rFinish','rClose','rDelete','rShowDone','rRetry']);
+const R_ST={'모집중':'모집 중','모집완료':'모집 완료','읽는중':'읽는 중','완료':'읽기 완료'};
+const rRid=()=>'rp'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function rInit(){
+  let c=null; try{ c=JSON.parse(localStorage.getItem(RKEY+S.name)||'null'); }catch(e){}
+  S.R={posts:(c&&c.posts)||[],loaded:false,t:0,err:'',edit:null,showDone:false,draft:{},busy:0,chain:Promise.resolve()};
+}
+function rSave(){ try{ localStorage.setItem(RKEY+S.name,JSON.stringify({posts:S.R.posts})); }catch(e){} }
+function rMerge(r){      // 함께 읽기를 마친 책이 내 독서 관리에 들어오게
+  if(!r||!r.books||!r.books.length) return;
+  let ch=false; r.books.forEach(b=>{ if(!S.books.some(x=>x.id===b.id)){ S.books.push(b); ch=true; } });
+  if(ch) cachePut();
+}
+function rApply(r){ S.R.posts=r.posts||[]; S.R.loaded=true; S.R.err=''; S.R.t=Date.now(); rSave(); }
+function rCapture(){ const el=$('#rSec'); if(!el||!S.R) return; el.querySelectorAll('[data-rf]').forEach(i=>{ S.R.draft[i.dataset.rf]=i.value; }); }
+function renderRS(force){
+  const el=$('#rSec'); if(!el||!S.R) return;
+  el.hidden=!!(S.G&&S.G.open);
+  const a=document.activeElement;
+  if(!force&&a&&el.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  rCapture(); el.innerHTML=viewRecruit()+viewNow();
+}
+async function rLoad(){
+  if(!S.name||S.admin||!S.R) return;
+  const r=await api('rList');
+  if(!S.R) return;
+  if(r&&r.ok){ rMerge(r); if(!S.R.busy) rApply(r); }
+  else if(!S.R.loaded&&!S.R.posts.length) S.R.err=(r&&r.code==='MOCK')?'미리보기 모드에서는 쓸 수 없어요.':(r&&r.net)?'서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.':(r&&/알 수 없는 요청/.test(r.error||''))?'서버가 아직 이 기능을 몰라요. Code.gs를 새 버전으로 배포했는지 확인해 주세요.':(r&&r.error)||'모집 글을 불러오지 못했어요.';
+  renderRS();
+}
+function rEnsure(){ if(!S.R) return; if(!S.R.loaded||Date.now()-S.R.t>3000) rLoad(); }
+function rDo(action,payload,optimistic,okMsg){
+  const R=S.R; R.busy++; if(optimistic) optimistic(); rSave(); renderRS(true);
+  R.chain=R.chain.then(()=>api(action,payload)).then(r=>{
+    R.busy--;
+    if(r&&r.ok){ rMerge(r); if(!R.busy) rApply(r); if(okMsg) toast(okMsg); renderRS(); return r; }
+    toast((r&&r.error)||'저장하지 못했어요.',true);
+    if(!R.busy) rLoad(); else R.t=0;
+    return r;
+  });
+  return R.chain;
+}
+function rCard(p){
+  const R=S.R, me=S.name, isO=p.owner===me, mine=p.members.find(m=>m.name===me), n=p.members.length;
+  const open=p.status==='모집중'||p.status==='모집완료', dv=(k,d)=>R.draft[k]!=null?R.draft[k]:d;
+  const chips=p.members.map(m=>`<span class="gm${m.name===p.owner?' lead':''}">${m.name===p.owner?'👑 ':''}${esc(m.name)}${(p.status==='읽는중'||p.status==='완료')&&m.done?' ✔':''}</span>`).join('');
+  let acts='';
+  if(R.edit===p.id){
+    acts=`<div class="rform"><div class="row"><label>함께 읽을 책</label><div class="grow"><input class="field" data-rf="ebook" maxlength="100" value="${esc(dv('ebook',p.book))}"></div></div>
+      <div class="row"><label>읽기 시작 예정일</label><div class="grow"><input class="field" type="date" data-rf="edate" value="${esc(dv('edate',p.date))}"></div></div>
+      <div class="row"><label>모집 인원</label><div class="grow"><input class="field" type="number" inputmode="numeric" min="2" max="50" data-rf="ecap" value="${esc(dv('ecap',p.cap))}"></div></div>
+      <div class="row"><label>모집 상태</label><div class="grow"><select class="field" data-rf="est"><option value="모집중"${dv('est',p.status)==='모집중'?' selected':''}>모집 중</option><option value="모집완료"${dv('est',p.status)==='모집완료'?' selected':''}>모집 완료</option></select></div></div>
+      <div class="actions"><button class="btn ghost sm" data-act="rEditCancel" type="button">취소</button><button class="btn sm" data-act="rEditSave" data-id="${esc(p.id)}" type="button">저장</button></div></div>`;
+  } else {
+    const b=[];
+    if(isO&&open) b.push(`<button class="btn ghost sm" data-act="rEditOpen" data-id="${esc(p.id)}" type="button">✏ 수정 · 모집 상태</button><button class="btn sm" data-act="rStart" data-id="${esc(p.id)}" type="button">▶ 읽기 시작</button><button class="btn danger sm" data-act="rDelete" data-id="${esc(p.id)}" type="button">삭제</button>`);
+    if(!isO&&!mine&&p.status==='모집중'&&n<p.cap) b.push(`<button class="btn sm" data-act="rJoin" data-id="${esc(p.id)}" type="button">참여하기</button>`);
+    if(!isO&&!mine&&p.status==='모집중'&&n>=p.cap) b.push('<span class="hint2">모집 인원이 다 찼어요.</span>');
+    if(!isO&&!mine&&p.status==='모집완료') b.push('<span class="hint2">모집이 끝났어요.</span>');
+    if(!isO&&mine&&open) b.push(`<button class="btn ghost sm" data-act="rLeave" data-id="${esc(p.id)}" type="button">참여 취소</button>`);
+    if(p.status==='읽는중'&&mine&&!mine.done) b.push(`<button class="btn sm" data-act="rFinish" data-id="${esc(p.id)}" type="button">✔ 읽기 완료</button>`);
+    if(p.status==='읽는중'&&mine&&mine.done) b.push('<span class="hint2">✔ 읽기 완료 · 내 독서 관리에 들어갔어요</span>');
+    if(p.status==='읽는중'&&isO) b.push(`<button class="btn ghost sm" data-act="rClose" data-id="${esc(p.id)}" type="button">읽기 마감</button>`);
+    acts=b.length?`<div class="actions" style="justify-content:flex-start;margin-top:10px">${b.join('')}</div>`:'';
+  }
+  return `<div class="rcard"><div class="rtop"><b>『${esc(p.book)}』</b><span class="rst s-${esc(p.status)}">${R_ST[p.status]||esc(p.status)}</span></div>
+    <div class="gsub">작성자 ${esc(p.owner)} · ${p.date?'읽기 시작 예정 '+fmtDate(p.date):'시작 예정일 미정'}${p.started?' · 시작 '+fmtDate(p.started):''}${p.ended?' · 완료 '+fmtDate(p.ended):''} · ${p.status==='읽는중'||p.status==='완료'?'참여':'모집'} ${n}${p.status==='모집중'||p.status==='모집완료'?'/'+p.cap:''}명</div>
+    <div style="margin-top:8px">${chips}</div>${acts}</div>`;
+}
+function viewRecruit(){
+  const R=S.R; if(!R) return '';
+  const dv=(k,d)=>R.draft[k]!=null?R.draft[k]:d;
+  const active=R.posts.filter(p=>p.status!=='완료'), fin=R.posts.filter(p=>p.status==='완료');
+  return `<h3 class="sec-title">함께 읽을까요?</h3>
+    <div class="card"><p class="hint2" style="margin:0 0 10px">함께 읽고 싶은 책이 있나요? 모집 글을 올리면 가입 멤버가 참여할 수 있어요.</p>
+      <div class="row"><label>함께 읽을 책</label><div class="grow"><input class="field" data-rf="book" maxlength="100" placeholder="책 제목" value="${esc(dv('book',''))}"></div></div>
+      <div class="row"><label>읽기 시작 예정일</label><div class="grow"><input class="field" type="date" data-rf="date" min="${today()}" value="${esc(dv('date',''))}"></div></div>
+      <div class="row"><label>모집 인원</label><div class="grow"><input class="field" type="number" inputmode="numeric" min="2" max="50" data-rf="cap" placeholder="나를 포함해 몇 명 (예: 5)" value="${esc(dv('cap',''))}"></div></div>
+      <div class="actions"><button class="btn sm" data-act="rCreate" type="button">모집 글 올리기</button></div></div>
+    <h3 class="sec-title">함께 읽기 모집</h3>
+    ${R.err?`<div class="card"><p style="margin:0">${esc(R.err)}</p><div class="actions"><button class="btn ghost sm" data-act="rRetry" type="button">다시 시도</button></div></div>`:''}
+    ${!R.loaded&&!R.err&&!R.posts.length?loadBar('모집 글을 불러오는 중이에요…'):''}
+    ${active.map(rCard).join('')||(R.loaded?'<p class="hint2">아직 모집 글이 없어요. 위에서 첫 모집 글을 올려 보세요.</p>':'')}
+    ${fin.length?`<div class="actions" style="justify-content:flex-start"><button class="btn ghost sm" data-act="rShowDone" type="button">지난 함께 읽기 (${fin.length}) ${R.showDone?'▲':'▼'}</button></div>${R.showDone?fin.map(rCard).join(''):''}`:''}`;
+}
+/* 함께 읽기 맨 아래: 지금 읽고 있는 책들과 그룹 이름 */
+function viewNow(){
+  const items=[];
+  ((S.G&&S.G.list)||[]).forEach(g=>{ if(g.cur) items.push({book:g.cur.book,label:g.name,sub:'이번 주 범위 · '+g.cur.range,gid:g.id}); });
+  ((S.R&&S.R.posts)||[]).forEach(p=>{ const m=p.members.find(x=>x.name===S.name); if(p.status==='읽는중'&&m&&!m.done) items.push({book:p.book,label:'함께 읽기 모집',sub:`${p.members.length}명 참여${p.started?' · '+fmtDate(p.started)+' 시작':''}`}); });
+  (S.books||[]).filter(b=>b.kind==='together'&&!b.done).forEach(b=>items.push({book:b.title,label:b.group||'그룹 없음',sub:'내가 기록한 함께 읽기'}));
+  return `<h3 class="sec-title">지금 읽고 있는 책들</h3>`+(items.length?items.map(it=>{
+    const inner=`<div><b>『${esc(it.book)}』</b><div class="gsub">${esc(it.sub)}</div></div><span class="badge t">${esc(it.label)}</span>`;
+    return it.gid?`<button type="button" class="nowrow" data-act="gOpen" data-id="${esc(it.gid)}">${inner}</button>`:`<div class="nowrow">${inner}</div>`;
+  }).join(''):'<p class="hint2">지금 함께 읽고 있는 책이 없어요.</p>');
+}
+function rAct(act,el){
+  const R=S.R; if(!R) return false;
+  const me=S.name, id=el.dataset.id, p=id&&R.posts.find(x=>x.id===id);
+  const rv=k=>(($('#rSec [data-rf='+k+']')||{}).value||'').replace(/\s+/g,' ').trim();
+  if(act==='rRetry'){ R.err=''; renderRS(true); rLoad(); return true; }
+  if(act==='rShowDone'){ R.showDone=!R.showDone; renderRS(true); return true; }
+  if(act==='rCreate'){
+    const book=rv('book'), date=rv('date'), cap=parseInt(rv('cap'),10);
+    if(!book){ toast('함께 읽을 책을 적어 주세요.',true); return true; }
+    if(!(cap>=2&&cap<=50)){ toast('모집 인원은 2명에서 50명 사이로 적어 주세요.',true); return true; }
+    const nid=rRid();
+    ['book','date','cap'].forEach(k=>delete R.draft[k]);
+    rDo('rCreate',{book,date,cap,id:nid},()=>{ R.posts.unshift({id:nid,book,date,cap,owner:me,status:'모집중',created:nowStr(),started:'',ended:'',members:[{name:me,done:false}]}); },'모집 글을 올렸어요 📢');
+    return true;
+  }
+  if(!p) return true;
+  if(act==='rEditOpen'){ R.edit=p.id; ['ebook','edate','ecap','est'].forEach(k=>delete R.draft[k]); renderRS(true); return true; }
+  if(act==='rEditCancel'){ R.edit=null; renderRS(true); return true; }
+  if(act==='rEditSave'){
+    const book=rv('ebook'), date=rv('edate'), cap=parseInt(rv('ecap'),10), st=(($('#rSec [data-rf=est]')||{}).value)==='모집완료'?'모집완료':'모집중';
+    if(!book){ toast('함께 읽을 책을 적어 주세요.',true); return true; }
+    if(!(cap>=2&&cap<=50)){ toast('모집 인원은 2명에서 50명 사이로 적어 주세요.',true); return true; }
+    if(cap<p.members.length){ toast(`이미 ${p.members.length}명이 참여했어요. 그보다 적게 줄일 수 없어요.`,true); return true; }
+    R.edit=null; ['ebook','edate','ecap','est'].forEach(k=>delete R.draft[k]);
+    rDo('rEdit',{id:p.id,book,date,cap,status:st},()=>{ Object.assign(p,{book,date,cap,status:st}); },st==='모집완료'?'모집 완료로 바꿨어요 ✔':'수정했어요 ✔');
+    return true;
+  }
+  if(act==='rJoin'){ if(p.members.length>=p.cap){ toast('모집 인원이 다 찼어요.',true); return true; } rDo('rJoin',{id:p.id,join:true},()=>{ if(!p.members.some(m=>m.name===me)) p.members.push({name:me,done:false}); },'참여했어요 🙌'); return true; }
+  if(act==='rLeave'){ rDo('rJoin',{id:p.id,join:false},()=>{ p.members=p.members.filter(m=>m.name!==me); },'참여를 취소했어요.'); return true; }
+  if(act==='rStart'){
+    if(!confirm(`『${p.book}』 읽기를 시작할까요?\n시작하면 모집 글을 고치거나 참여를 바꿀 수 없어요. (지금 ${p.members.length}명)`)) return true;
+    rDo('rStart',{id:p.id},()=>{ p.status='읽는중'; p.started=today(); },'읽기를 시작했어요 📖'); return true;
+  }
+  if(act==='rFinish'){
+    if(!confirm(`『${p.book}』을(를) 다 읽었나요?\n내 독서 관리의 "다 읽은 책"에 들어가요.`)) return true;
+    rDo('rFinish',{id:p.id},()=>{ const m=p.members.find(x=>x.name===me); if(m) m.done=true; if(p.members.every(x=>x.done)) p.status='완료'; },'독서 관리에 들어갔어요 📚'); return true;
+  }
+  if(act==='rClose'){
+    if(!confirm('읽기를 마감할까요?\n아직 읽기 완료를 누르지 않은 사람은 더 이상 완료할 수 없어요.')) return true;
+    rDo('rClose',{id:p.id},()=>{ p.status='완료'; p.ended=today(); },'읽기를 마감했어요.'); return true;
+  }
+  if(act==='rDelete'){
+    if(!confirm(`『${p.book}』 모집 글을 삭제할까요?\n참여 신청도 모두 사라져요.`)) return true;
+    rDo('rDelete',{id:p.id},()=>{ R.posts=R.posts.filter(x=>x.id!==p.id); },'삭제했어요.'); return true;
+  }
+  return false;
+}
+
+/* 보고 있는 동안 다른 사람의 변화(초대, 참여, 읽기 완료)가 20초 안에 보이게 */
+setInterval(()=>{
+  if(document.hidden||!S.name||S.admin||!S.ready) return;
+  if(S.tab==='together'){ gLoad(); rLoad(); }
+  else if(S.tab==='members') mLoad();
+},20000);
 
 /* ---------- 관리자: 그룹 관리 ---------- */
 function agApply(r){ S.AG.list=r.groups||[]; S.AG.people=r.people||[]; S.AG.loaded=true; S.AG.err=''; S.AG.t=Date.now(); }
@@ -771,7 +952,8 @@ $('#content').addEventListener('change',e=>{ if(e.target.id==='admUser'){ S.admU
 function viewReading(kind){
   if(kind==='together') return `<h2 class="page">함께 읽기</h2>
     <p class="lead">그룹을 만들고 함께 읽을 사람을 초대해요. 그룹장이 이번 주 읽을 범위를 정하면, 모두 읽고 이야기를 나눠요.</p>
-    <div id="gSec">${viewGroups()}</div>`;
+    <div id="gSec">${viewGroups()}</div>
+    <div id="rSec"${S.G&&S.G.open?' hidden':''}>${viewRecruit()}${viewNow()}</div>`;
   const list = S.books.filter(b=>b.kind===kind && !b.done).sort((a,b)=>(b.updated||'')>(a.updated||'')?1:-1);
   return `<h2 class="page">혼자 읽기</h2>${S.loaded?'':loadBar()}
     <p class="lead">지금 읽고 있는 책을 기록해요. 다 읽으면 <b>완료</b>를 눌러 주세요.</p>
@@ -830,6 +1012,7 @@ function renderG(force){
   const a=document.activeElement;
   if(!force && a && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;   // 입력 중이면 화면을 건드리지 않아요
   el.innerHTML=viewGroups();
+  renderRS();
 }
 async function gLoad(){
   if(!S.name||S.admin) return;
@@ -1140,7 +1323,7 @@ function applyPending(){
   mine().forEach(it=>{
     if(it.action==='saveBook') upsertBook(it.payload.book);
     else if(it.action==='deleteBook') S.books=S.books.filter(x=>x.id!==it.payload.id);
-    else if(it.action==='saveIntro') S.intro={a1:it.payload.a1,a2:it.payload.a2,a3:it.payload.a3};
+    else if(it.action==='saveIntro') S.intro={a1:it.payload.a1,a2:it.payload.a2,a3:it.payload.a3,pub:it.payload.pub==='N'?'N':'Y'};
   });
 }
 function commitBook(b,msg){
@@ -1183,19 +1366,32 @@ function viewManage(){
 function listDone(arr, emptyMsg){
   if(!arr.length) return `<div class="empty">${emptyMsg}</div>`;
   const colors=['#14295b','#2e7d6b','#a23b4c','#c8962e','#3f6fb5','#7a3b69'];
-  return arr.map((b,i)=>`<div class="card"><div class="book">
+  return arr.map((b,i)=>{
+    const open=S.openDone===b.id, edit=open&&S.editDone===b.id;
+    let detail='';
+    if(open&&edit) detail=`<div class="ddetail">
+        <span class="block-l">인상 깊었던 문장</span><textarea class="field" data-df="quote" placeholder="마음에 남은 문장">${esc(b.quote||'')}</textarea>
+        <span class="block-l" style="margin-top:12px">깨달은 점</span><textarea class="field" data-df="insight" placeholder="이 책에서 깨달은 점">${esc(b.insight||'')}</textarea>
+        <div class="actions" style="margin-top:12px"><button class="btn ghost sm" data-act="doneCancel" type="button">취소</button><button class="btn sm" data-act="doneSave" data-id="${esc(b.id)}" type="button">저장</button></div></div>`;
+    else if(open) detail=`<div class="ddetail">
+        ${b.quote?`<div class="lbl">인상 깊었던 문장</div><blockquote>${esc(b.quote)}</blockquote>`:''}
+        ${b.insight?`<div class="lbl">깨달은 점</div><p class="txt">${esc(b.insight)}</p>`:''}
+        ${b.share?`<div class="lbl">공유하고 싶은 문장</div><p class="txt">${esc(b.share)}</p>`:''}
+        ${(!b.quote&&!b.insight)?'<p class="hint2" style="margin:6px 0">아직 기록한 문장과 깨달은 점이 없어요.</p>':''}
+        <div class="actions"><button class="btn sm" data-act="doneEdit" data-id="${esc(b.id)}" type="button">✏ ${(b.quote||b.insight)?'수정하기':'문장·깨달은 점 쓰기'}</button>
+        <button class="btn ghost sm" data-act="reopen" data-id="${esc(b.id)}" type="button">읽는 중으로 되돌리기</button>
+        <button class="btn danger sm" data-act="delById" data-id="${esc(b.id)}" type="button">삭제</button></div></div>`;
+    return `<div class="card"><div class="book">
     <div class="spine" style="background:${colors[i%colors.length]}"></div>
     <div class="book-body">
-      <h4>${esc(b.title)}</h4>
+      <button type="button" class="dtitle" data-act="doneOpen" data-id="${esc(b.id)}"><h4>${esc(b.title)}</h4><span class="arr">${open?'▲':'▼'}</span></button>
       <div class="meta"><span class="badge${b.kind==='together'?' t':''}">${b.kind==='together'?'함께 읽기':'혼자 읽기'}</span>
         ${b.start?fmtDate(b.start):'시작일 미입력'} ~ ${b.end?fmtDate(b.end):''}
-        ${b.kind==='together'&&b.group?` · 그룹: ${esc(b.group)}`:''}${b.kind==='together'&&b.recName?` · 책 추천: ${esc(b.recName)}`:''}</div>
-      ${b.quote?`<div class="lbl">인상 깊었던 문장</div><p class="txt">${esc(b.quote)}</p>`:''}
-      ${b.insight?`<div class="lbl">깨달은 점</div><p class="txt">${esc(b.insight)}</p>`:''}
-      ${b.share?`<div class="lbl">공유하고 싶은 문장</div><p class="txt">${esc(b.share)}</p>`:''}
-      <div class="actions"><button class="btn ghost sm" data-act="reopen" data-id="${esc(b.id)}">읽는 중으로 되돌리기</button>
-      <button class="btn danger sm" data-act="delById" data-id="${esc(b.id)}">삭제</button></div>
-    </div></div></div>`).join('');
+        ${b.kind==='together'&&b.group?` · 그룹: ${esc(b.group)}`:''}${b.kind==='together'&&b.recName?` · 책 추천: ${esc(b.recName)}`:''}
+        ${!open&&(b.quote||b.insight)?' · <span style="color:var(--navy2)">✎ 기록 있음</span>':''}</div>
+      ${detail}
+    </div></div></div>`;
+  }).join('');
 }
 
 /* ---------- 클릭 처리 ---------- */
@@ -1203,9 +1399,18 @@ $('#content').addEventListener('click', e=>{
   const el=e.target.closest('[data-act]'); if(!el) return;
   const act=el.dataset.act;
 
+  if(R_ACTS.has(act)&&rAct(act,el)) return;
   if(act.startsWith('ag')&&agAct(act,el)) return;
   if(act[0]==='g'&&act.length>3&&gAct(act,el)) return;
   if(act==='mg'){ S.mg=el.dataset.id; render(); return; }
+  if(act==='doneOpen'){ S.openDone=(S.openDone===el.dataset.id)?null:el.dataset.id; S.editDone=null; render(); return; }
+  if(act==='doneEdit'){ S.editDone=el.dataset.id; render(); return; }
+  if(act==='doneCancel'){ S.editDone=null; render(); return; }
+  if(act==='doneSave'){
+    const b=S.books.find(x=>x.id===el.dataset.id); if(!b) return;
+    const box=el.closest('.ddetail'), q=box.querySelector('[data-df=quote]').value.trim(), ins=box.querySelector('[data-df=insight]').value.trim();
+    const nb=commitBook(Object.assign({},b,{quote:q,insight:ins}),'저장했어요 ✔'); if(nb){ S.editDone=null; render(); } return;
+  }
 
   if(act==='toggleBook'){ S.openBook=(S.openBook===el.dataset.id)?null:el.dataset.id; $('#readingList').innerHTML=readingListHTML(); return; }
   if(act==='bestRetry'){ S.bestErr=''; render(); ensureBest(true); return; }
