@@ -57,6 +57,25 @@ header.top{background:var(--navy);color:#fff;position:sticky;top:0;z-index:20}
 .top-in{max-width:980px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:14px}
 button.logo{background:none;border:0;color:#fff;cursor:pointer;padding:4px 2px;border-radius:8px}
 button.logo:hover{background:rgba(255,255,255,.12)}
+.gcard{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;cursor:pointer;font:inherit;color:var(--text);box-shadow:0 1px 3px rgba(20,41,91,.05)}
+.gcard:hover{border-color:var(--navy)}
+.gcard b{font-size:17px;color:var(--navy)}
+.gsub{font-size:13.5px;color:var(--sub);margin-top:4px;line-height:1.5}
+.gm{display:inline-block;border:1px solid var(--line);background:#fff;border-radius:20px;padding:5px 12px;margin:0 6px 6px 0;font-size:14px}
+.gm.lead{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:700}
+.gm.pend{border-style:dashed;color:var(--sub)}
+.gcheck{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line)}
+.gcheck:last-child{border-bottom:0}
+.gcheck .st{font-weight:700}.gcheck .st.y{color:var(--ok)}.gcheck .st.n{color:var(--sub);font-weight:400}
+.gbar{height:8px;background:var(--sky);border-radius:6px;overflow:hidden;margin:6px 0 10px}.gbar i{display:block;height:100%;background:var(--ok)}
+.gq{margin:0 0 10px;padding:11px 14px;background:#f1f5fb;border-left:4px solid var(--navy2);border-radius:6px;white-space:pre-wrap;word-break:break-word;font-size:15px;line-height:1.65}
+.gq small{display:block;color:var(--sub);font-size:12.5px;margin-top:4px}
+.gpast{border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:#fff;overflow:hidden}
+.gpast>button{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;background:#fff;border:0;padding:12px 14px;font:inherit;cursor:pointer;color:var(--text)}
+.gpast>button:hover{background:var(--sky)}
+.gpast .pb{padding:4px 14px 12px;border-top:1px dashed var(--line)}
+.ginvite{border:1px solid var(--gold);background:#fffaf0;border-radius:12px;padding:12px 14px;margin-bottom:10px}
+select.field{background:#fff}
 .bests{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
 @media(min-width:760px){.bests{grid-template-columns:repeat(4,1fr);gap:16px}}
 .bk{position:relative;display:block;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 10px 12px;text-decoration:none;color:var(--text);box-shadow:0 1px 3px rgba(20,41,91,.05)}
@@ -213,7 +232,7 @@ blockquote{margin:0;padding:14px 16px;background:#faf7ef;border-left:4px solid v
    설정: 구글 Apps Script 웹앱 URL을 아래에 붙여넣으세요.
    비워 두면 이 기기(브라우저)에만 저장되는 '미리보기 모드'로 동작합니다.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbwQ37H0A0Mx8YwUVsenSiUKc745q-oDllJIqdO57e_wQLRtX4uxlts_A5mV4RZ95CL5/exec';
+const API_URL = '';
 
 /* ---------- 상태 ---------- */
 const S = { openBook:null, admin:false, adm:{members:[],intros:[],books:[]}, admUser:'', admKind:'alone', editIntro:false, name:'', pw:'', intro:{a1:'',a2:'',a3:''}, others:[], books:[], shared:[], tab:'intro', mg:'done' };
@@ -264,6 +283,7 @@ function mockApi(q){
     books:d.books.filter(b=>b.owner===name),
     shared:d.books.filter(b=>b.share).map(b=>({name:b.owner,title:b.title,text:b.share,when:b.updated||''}))
   });
+  if(/^(groups|gCreate|gInvite|gRespond|gLeader|gRound|gRecord)$/.test(q.action)) return Promise.resolve({ok:false,code:'MOCK',error:'미리보기 모드에서는 그룹을 쓸 수 없어요.'});
   if(q.action==='best') return Promise.resolve({ok:true,date:'',days:30,list:[{rank:1,title:'미리보기 예시 책',author:'홍길동',publisher:'예시출판',year:'2024',loans:1234,img:'',link:''},{rank:2,title:'두 번째 책',author:'김작가',publisher:'예시',year:'2023',loans:980,img:'',link:''}]});
   return new Promise(res=>setTimeout(()=>{
     if(q.action==='adminData'){
@@ -366,7 +386,7 @@ async function enter(name,pw,register){
   S.admin=false; S.name=name; S.pw=pw; S.ready=false; S.loaded=false;
   $('#gate').classList.add('hide'); $('#main').classList.remove('hide');
   $('#whoName').textContent=name+' 님';
-  buildNav();
+  buildNav(); gInit();
   // 이 기기에서 이미 입장한 적이 있고 비밀번호 확인값이 맞으면 → 저장해 둔 내용을 바로 보여줘요
   let h=''; try{ h=await sha(name+'|'+pw); }catch(e){}
   const c=cacheGet(name);
@@ -384,7 +404,7 @@ async function enter(name,pw,register){
     S.name=r.name; loadBundle(r.data); S.loaded=true; applyPending(); cachePut({h:h||await sha(r.name+'|'+pw)});
     try{ localStorage.setItem('bc_last_name', S.name); }catch(e){}
     if(!S.dirty) render();
-    syncBadge(); pump(); ensureBest();
+    syncBadge(); pump(); ensureBest(); gLoad();
     if(pw==='1111') setTimeout(()=>toast('비밀번호를 ⚙ 설정에서 바꿔 주세요 🙂'),600);
     return;
   }
@@ -454,7 +474,7 @@ function loadBundle(d){
 }
 
 function logout(){
-  S.name=S.pw=''; S.admin=false; S.editIntro=false; S.ready=false; S.loaded=false; Q.failed=false; Q.fails=0; closeModal(); $('#sync').classList.add('hide');
+  S.G=null; S.name=S.pw=''; S.admin=false; S.editIntro=false; S.ready=false; S.loaded=false; Q.failed=false; Q.fails=0; closeModal(); $('#sync').classList.add('hide');
   $('#main').classList.add('hide'); $('#gate').classList.remove('hide');
   gateMode(false); $('#gName').value=localStorage.getItem('bc_last_name')||''; $('#gPw').value='';
 }
@@ -479,6 +499,7 @@ function render(){
   const c=$('#content');
   c.innerHTML = ({home:viewBest, road:viewRoad, aintro:viewAdminIntro, abooks:viewAdminBooks, intro:viewIntro, alone:()=>viewReading('alone'), together:()=>viewReading('together'), manage:viewManage})[S.tab]();
   if(S.tab==='home') ensureBest();
+  if(S.tab==='together') gEnsure();
 }
 
 /* ---------- 1) 자기 소개 ---------- */
@@ -591,8 +612,10 @@ function viewReading(kind){
   const list = S.books.filter(b=>b.kind===kind && !b.done).sort((a,b)=>(b.updated||'')>(a.updated||'')?1:-1);
   const sharedBox = together ? sharedView() : '';
   return `<h2 class="page">${together?'함께 읽기':'혼자 읽기'}</h2>${S.loaded?'':loadBar()}
-    <p class="lead">${together?'모임에서 함께 읽는 책을 기록해요. 그룹 이름은 직접 적으면 새로 만들어져요. 다 읽으면 <b>완료</b>를 눌러 주세요.':'지금 읽고 있는 책을 기록해요. 다 읽으면 <b>완료</b>를 눌러 주세요.'}</p>
+    <p class="lead">${together?'그룹을 만들어 함께 읽을 사람을 초대해 보세요. 그룹장이 읽을 범위를 정하면 모두 읽었는지 체크하고 이야기를 나눠요.':'지금 읽고 있는 책을 기록해요. 다 읽으면 <b>완료</b>를 눌러 주세요.'}</p>
+    ${together?`<div id="gSec">${viewGroups()}</div>`:''}
     ${together?groupList():''}
+    ${together?'<h3 class="sec-title">내가 따로 기록하기</h3>':''}
     ${bookForm({kind},true)}
     ${readingBox(list,kind)}
     ${sharedBox}`;
@@ -634,6 +657,188 @@ function ensureBest(force){
     if(S.tab==='home') render();
   });
 }
+
+
+/* ---------- 함께 읽기: 그룹 ---------- */
+const GKEY='bc_g_';
+function gInit(fresh){
+  let c=null; if(!fresh){ try{ c=JSON.parse(localStorage.getItem(GKEY+S.name)||'null'); }catch(e){} }
+  S.G={list:(c&&c.list)||[],invites:(c&&c.invites)||[],people:(c&&c.people)||[],loaded:false,open:null,openPast:{},draft:{},t:0,busy:0,chain:Promise.resolve(),err:'',notified:false};
+}
+function gSave(){ try{ localStorage.setItem(GKEY+S.name,JSON.stringify({list:S.G.list,invites:S.G.invites,people:S.G.people})); }catch(e){} }
+function gApply(r){ S.G.list=r.groups||[]; S.G.invites=r.invites||[]; S.G.people=r.people||[]; S.G.loaded=true; S.G.err=''; S.G.t=Date.now(); gSave(); }
+function renderG(force){
+  const el=$('#gSec'); if(!el) return;
+  const a=document.activeElement;
+  if(!force && a && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;   // 입력 중이면 화면을 건드리지 않아요
+  el.innerHTML=viewGroups();
+}
+async function gLoad(){
+  if(!S.name||S.admin) return;
+  const r=await api('groups');
+  if(!S.name) return;
+  if(r&&r.ok){ if(!S.G.busy) gApply(r); if(S.G.invites.length&&!S.G.notified){ S.G.notified=true; if(S.tab==='together') toast('그룹 초대가 도착했어요 💌'); } }
+  else if(!S.G.loaded) S.G.err=(r&&r.code==='MOCK')?'미리보기 모드에서는 그룹을 쓸 수 없어요. 서버(API_URL)를 연결하면 사용할 수 있어요.':((r&&r.net)?'인터넷 연결을 확인해 주세요.':(r&&r.error)||'그룹을 불러오지 못했어요.');
+  renderG();
+}
+function gEnsure(){ if(!S.G) return; if(!S.G.loaded||Date.now()-S.G.t>3000) gLoad(); }
+/* 낙관적으로 먼저 보여주고, 서버 응답은 순서대로 처리해요 */
+function gDo(action,payload,optimistic){
+  const G=S.G; G.busy++; if(optimistic) optimistic(); gSave(); renderG(true);
+  G.chain=G.chain.then(()=>api(action,payload)).then(r=>{
+    G.busy--;
+    if(r&&r.ok){ if(!G.busy) { gApply(r); renderG(); } return r; }
+    toast((r&&r.error)||'저장하지 못했어요.',true);
+    if(!G.busy) gLoad(); else G.t=0;
+    return r;
+  });
+  return G.chain;
+}
+const gGet=id=>S.G.list.find(g=>g.id===id);
+const gRid=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function gRec(cur,name){ return (cur&&cur.recs||[]).find(x=>x.name===name)||{name,read:false,quote:'',question:''}; }
+function gDay(s){ return fmtDate((s||'').slice(0,10)); }
+
+function viewGroups(){
+  const G=S.G; if(!G) return '';
+  if(G.open){ const g=gGet(G.open); if(g) return viewGroup(g); G.open=null; }
+  const inv=G.invites.map(i=>`<div class="ginvite"><b>${esc(i.name)}</b> 그룹에서 초대했어요${i.from?` <span class="gsub" style="display:inline">· 초대한 사람 ${esc(i.from)}</span>`:''}
+    <div class="actions" style="margin-top:8px"><button class="btn ghost sm" data-act="gRespond" data-id="${esc(i.id)}" data-v="0" type="button">거절</button><button class="btn sm" data-act="gRespond" data-id="${esc(i.id)}" data-v="1" type="button">참여하기</button></div></div>`).join('');
+  const list=G.list.map(g=>{
+    const c=g.cur, n=g.members.filter(m=>m.status==='참여').length, rd=c?c.recs.filter(r=>r.read).length:0;
+    return `<button class="gcard" data-act="gOpen" data-id="${esc(g.id)}" type="button"><b>${esc(g.name)}</b>${g.leader===S.name?' <span class="badge t">내가 그룹장</span>':''}
+      <div class="gsub">그룹장 ${esc(g.leader)} · 멤버 ${n}명</div>
+      <div class="gsub">${c?`읽는 책 『${esc(c.book)}』 · 범위 ${esc(c.range)} · ${rd}/${n}명 읽음`:'아직 읽을 범위가 정해지지 않았어요'}</div></button>`;
+  }).join('');
+  return `<h3 class="sec-title" style="margin-top:0">우리 그룹</h3>
+    <div class="card"><h3>그룹 만들기</h3>
+      <div class="grow"><input class="field" id="gNewName" placeholder="새 그룹 이름 (예: 월요 독서모임)" maxlength="30"><button class="btn sm" data-act="gCreate" type="button">만들기</button></div>
+      <p class="hint2" style="margin:8px 0 0">그룹을 만든 사람이 처음 그룹장이 돼요. 그룹장은 나중에 바꿀 수 있어요.</p></div>
+    ${inv}
+    ${G.err?`<div class="card"><p style="margin:0">${esc(G.err)}</p><div class="actions"><button class="btn ghost sm" data-act="gRetry" type="button">다시 불러오기</button></div></div>`:''}
+    ${!G.loaded&&!G.err&&!G.list.length?loadBar('그룹을 불러오는 중이에요…'):''}
+    ${list||(G.loaded&&!G.invites.length?'<p class="hint2">아직 참여한 그룹이 없어요. 위에서 만들어 보세요.</p>':'')}`;
+}
+
+function viewGroup(g){
+  const G=S.G, me=S.name, isL=g.leader===me, c=g.cur;
+  const act=g.members.filter(m=>m.status==='참여'), n=act.length;
+  const members=g.members.slice().sort((a,b)=>(b.name===g.leader)-(a.name===g.leader)).map(m=>
+    `<span class="gm${m.name===g.leader?' lead':''}${m.status==='초대'?' pend':''}">${m.name===g.leader?'👑 ':''}${esc(m.name)}${m.status==='초대'?' (초대중)':''}</span>`).join('');
+  const inGroup=new Set(g.members.map(m=>m.name));
+  const invitable=G.people.filter(p=>!inGroup.has(p));
+  const leaderTools=isL?`<div class="card"><h3>그룹장 메뉴</h3>
+      <span class="block-l">멤버 초대하기</span>
+      ${invitable.length?`<div class="grow"><select class="field" id="gInvSel">${invitable.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select><button class="btn sm" data-act="gInvite" type="button">초대하기</button></div>
+        <p class="hint2" style="margin:6px 0 0">앱에 가입한 사람만 보여요. 초대받은 분이 <b>참여하기</b>를 누르면 멤버가 돼요.</p>`:'<p class="hint2" style="margin:0">초대할 수 있는 사람이 없어요. (아직 가입한 다른 사람이 없거나 모두 초대했어요)</p>'}
+      ${act.length>1?`<span class="block-l" style="margin-top:14px">그룹장 바꾸기</span>
+        <div class="grow"><select class="field" id="gLeadSel">${act.filter(m=>m.name!==me).map(m=>`<option value="${esc(m.name)}">${esc(m.name)}</option>`).join('')}</select><button class="btn ghost sm" data-act="gLeader" type="button">그룹장으로 정하기</button></div>
+        <p class="hint2" style="margin:6px 0 0">바꾸면 나는 일반 멤버가 돼요.</p>`:''}
+    </div>`:'';
+  const roundForm=isL?`<div class="card"><h3>${c?'새 범위 제안하기':'읽을 책과 범위 정하기'}</h3>
+      <div class="row"><label>읽을 책</label><div class="grow"><input class="field" id="gBook" maxlength="100" placeholder="책 제목" value="${esc(c?c.book:'')}"></div></div>
+      <div class="row"><label>읽을 범위</label><div class="grow"><input class="field" id="gRange" maxlength="100" placeholder="예: 1장~3장 / 15~60쪽"></div></div>
+      ${c?'<p class="hint2" style="margin:0 0 8px">새 범위를 제안하면 지금의 체크·문장·질문은 <b>지난 이야기</b>로 옮겨지고, 아래 내용은 새로 시작해요.</p>':''}
+      <div class="actions"><button class="btn sm" data-act="gRound" type="button">${c?'새 범위 제안하기':'정하기'}</button></div></div>`:'';
+  const curBox=c?`<div class="card"><h3>지금 읽을 범위</h3>
+      <p style="margin:0 0 4px;font-size:17px"><b>『${esc(c.book)}』</b></p><p style="margin:0">📖 ${esc(c.range)}</p>
+      <p class="gsub" style="margin-top:6px">${gDay(c.date)}에 ${esc(g.leader)} 그룹장이 정했어요</p></div>`
+    :`<div class="card"><p style="margin:0">${isL?'아래에서 읽을 책과 범위를 정해 주세요.':'그룹장이 읽을 책과 범위를 정하면 여기에 나와요.'}</p></div>`;
+  let checkBox='', myBox='', shareBox='';
+  if(c){
+    const rows=act.map(m=>{ const r=gRec(c,m.name); return `<div class="gcheck"><span>${m.name===g.leader?'👑 ':''}${esc(m.name)}${m.name===me?' (나)':''}</span>
+        <span>${m.name===me?`<button class="btn ${r.read?'ok':'ghost'} sm" data-act="gRead" type="button">${r.read?'✔ 읽었어요':'다 읽었어요'}</button>`:`<span class="st ${r.read?'y':'n'}">${r.read?'✔ 읽었어요':'아직이에요'}</span>`}</span></div>`; }).join('');
+    const rd=act.filter(m=>gRec(c,m.name).read).length;
+    checkBox=`<div class="card"><h3>읽었는지 체크 <span class="tag" style="background:var(--navy)">${rd}/${n}명</span></h3>
+      <div class="gbar"><i style="width:${n?Math.round(rd/n*100):0}%"></i></div>${rows}</div>`;
+    if(act.some(m=>m.name===me)){
+      const mr=gRec(c,me), d=G.draft[c.id]||{};
+      myBox=`<div class="card"><h3>내 이야기</h3>
+        <span class="block-l">인상 깊은 한 문장</span>
+        <textarea class="field" data-gf="quote" placeholder="이번 범위에서 마음에 남은 한 문장">${esc(d.quote!=null?d.quote:mr.quote)}</textarea>
+        <span class="block-l" style="margin-top:12px">궁금한 점</span>
+        <textarea class="field" data-gf="question" placeholder="함께 이야기 나누고 싶은 질문이나 궁금한 점">${esc(d.question!=null?d.question:mr.question)}</textarea>
+        <div class="actions" style="margin-top:12px"><button class="btn sm" data-act="gSaveRec" type="button">저장</button></div></div>`;
+    }
+    const others=act.map(m=>({m,r:gRec(c,m.name)})).filter(x=>x.r.quote||x.r.question);
+    shareBox=others.length?`<h3 class="sec-title">함께 나눈 이야기</h3>`+others.map(x=>
+      `${x.r.quote?`<div class="gq">“${esc(x.r.quote)}”<small>인상 깊은 문장 · ${esc(x.m.name)}</small></div>`:''}${x.r.question?`<div class="gq" style="border-left-color:var(--gold);background:#faf7ef">${esc(x.r.question)}<small>궁금한 점 · ${esc(x.m.name)}</small></div>`:''}`).join(''):'';
+  }
+  const past=g.past.length?`<h3 class="sec-title">지난 이야기</h3>`+g.past.map(p=>{
+    const open=G.openPast[p.id], rd=p.recs.filter(r=>r.read);
+    const body=open?`<div class="pb"><p class="gsub">${rd.length?`읽은 사람 ${rd.length}명 · ${rd.map(r=>esc(r.name)).join(', ')}`:'읽음 표시한 사람이 없어요'}</p>
+      ${p.recs.filter(r=>r.quote||r.question).map(r=>`${r.quote?`<div class="gq">“${esc(r.quote)}”<small>인상 깊은 문장 · ${esc(r.name)}</small></div>`:''}${r.question?`<div class="gq" style="border-left-color:var(--gold);background:#faf7ef">${esc(r.question)}<small>궁금한 점 · ${esc(r.name)}</small></div>`:''}`).join('')||'<p class="gsub">남긴 문장이나 질문이 없어요.</p>'}</div>`:'';
+    return `<div class="gpast"><button data-act="gPast" data-id="${esc(p.id)}" type="button"><span><b>『${esc(p.book)}』</b> · ${esc(p.range)}</span><span class="gsub" style="margin:0">${gDay(p.date)} ${open?'▲':'▼'}</span></button>${body}</div>`;
+  }).join(''):'';
+  return `<div class="actions" style="justify-content:flex-start;margin:0 0 10px"><button class="btn ghost sm" data-act="gBack" type="button">← 그룹 목록</button></div>
+    <h2 class="page" style="margin-top:0">${esc(g.name)}</h2>
+    <div class="card"><h3>멤버 ${n}명 <span class="gsub" style="display:inline">· 그룹장 ${esc(g.leader)}${isL?' (나)':''}</span></h3>${members}</div>
+    ${leaderTools}${curBox}${roundForm}${checkBox}${myBox}${shareBox}${past}`;
+}
+
+function gAct(act,el){
+  const G=S.G; if(!G) return false;
+  if(act==='gRetry'){ G.err=''; renderG(true); gLoad(); return true; }
+  if(act==='gOpen'){ G.open=el.dataset.id; renderG(true); window.scrollTo(0,$('#gSec').offsetTop-70); gLoad(); return true; }
+  if(act==='gBack'){ G.open=null; renderG(true); return true; }
+  if(act==='gPast'){ G.openPast[el.dataset.id]=!G.openPast[el.dataset.id]; renderG(true); return true; }
+  if(act==='gCreate'){
+    const nm=($('#gNewName').value||'').replace(/\s+/g,' ').trim();
+    if(!nm){ toast('그룹 이름을 적어 주세요.',true); return true; }
+    if(G.list.some(g=>g.name.toLowerCase()===nm.toLowerCase())){ toast('같은 이름의 그룹이 이미 있어요.',true); return true; }
+    const id='g'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+    gDo('gCreate',{gname:nm,id},()=>{ G.list.unshift({id,name:nm,leader:S.name,members:[{name:S.name,status:'참여'}],cur:null,past:[]}); G.open=id; });
+    toast('그룹을 만들었어요 🎉 이제 멤버를 초대해 보세요.'); return true;
+  }
+  if(act==='gRespond'){
+    const id=el.dataset.id, yes=el.dataset.v==='1';
+    if(!yes) G.invites=G.invites.filter(i=>i.id!==id);
+    else el.disabled=true, el.textContent='참여하는 중…';
+    gDo('gRespond',{gid:id,accept:yes}).then(r=>{ if(r&&r.ok&&yes){ G.open=id; renderG(true); toast('그룹에 참여했어요 🙌'); } });
+    return true;
+  }
+  const g=gGet(G.open); if(!g) return false;
+  if(act==='gInvite'){
+    const who=$('#gInvSel')&&$('#gInvSel').value; if(!who) return true;
+    gDo('gInvite',{gid:g.id,who},()=>{ g.members.push({name:who,status:'초대'}); }); toast(`${who} 님을 초대했어요 💌`); return true;
+  }
+  if(act==='gLeader'){
+    const who=$('#gLeadSel')&&$('#gLeadSel').value; if(!who) return true;
+    if(!confirm(`${who} 님을 그룹장으로 정할까요?\n나는 일반 멤버가 돼요.`)) return true;
+    gDo('gLeader',{gid:g.id,who},()=>{ g.leader=who; }); toast(`${who} 님이 그룹장이 되었어요 👑`); return true;
+  }
+  if(act==='gRound'){
+    const book=($('#gBook').value||'').replace(/\s+/g,' ').trim(), range=($('#gRange').value||'').replace(/\s+/g,' ').trim();
+    if(!book){ toast('읽을 책을 적어 주세요.',true); return true; }
+    if(!range){ toast('읽을 범위를 적어 주세요.',true); return true; }
+    if(g.cur&&!confirm('새 범위를 제안할까요?\n지금의 체크·문장·질문은 "지난 이야기"로 옮겨지고, 새로 시작해요.')) return true;
+    const id=gRid();
+    gDo('gRound',{gid:g.id,book,range,id},()=>{
+      if(g.cur) g.past.unshift(g.cur);
+      g.cur={id,book,range,date:nowStr(),recs:[]}; G.draft={};
+    });
+    toast('새 범위를 제안했어요 📖'); return true;
+  }
+  if(act==='gRead'||act==='gSaveRec'){
+    const c=g.cur; if(!c) return true;
+    const mr=gRec(c,S.name), d=G.draft[c.id]||{};
+    const q=act==='gSaveRec'?($('#gSec [data-gf=quote]').value||'').trim():mr.quote;
+    const qq=act==='gSaveRec'?($('#gSec [data-gf=question]').value||'').trim():mr.question;
+    const read=act==='gRead'?!mr.read:mr.read;
+    gDo('gRecord',{gid:g.id,rid:c.id,read,quote:q,question:qq},()=>{
+      let r=c.recs.find(x=>x.name===S.name); if(!r){ r={name:S.name,read:false,quote:'',question:''}; c.recs.push(r); }
+      r.read=read; r.quote=q; r.question=qq;
+      if(act==='gSaveRec'){ delete G.draft[c.id]; } else if(d.quote!=null||d.question!=null){ G.draft[c.id]=d; }
+    });
+    toast(act==='gRead'?(read?'읽었다고 표시했어요 ✔':'읽음 표시를 풀었어요'):'저장했어요 ✔'); return true;
+  }
+  return false;
+}
+$('#content').addEventListener('input',e=>{
+  const t=e.target.closest&&e.target.closest('[data-gf]'); if(!t||!S.G||!S.G.open) return;
+  const g=gGet(S.G.open); if(!g||!g.cur) return;
+  const d=S.G.draft[g.cur.id]=S.G.draft[g.cur.id]||{}; d[t.dataset.gf]=t.value;
+});
 
 /* ---------- 지금 읽고 있는 책들 (혼자 / 함께) ---------- */
 function pctOf(b){ const t=parseInt(b.total,10), c=parseInt(b.cur,10); if(!(t>0)) return null; return Math.max(0,Math.min(100,Math.round(((c>0?c:0)/t)*100))); }
@@ -814,6 +1019,7 @@ $('#content').addEventListener('click', e=>{
   const el=e.target.closest('[data-act]'); if(!el) return;
   const act=el.dataset.act;
 
+  if(act[0]==='g'&&act.length>3&&gAct(act,el)) return;
   if(act==='mg'){ S.mg=el.dataset.id; render(); return; }
 
   if(act==='toggleBook'){ S.openBook=(S.openBook===el.dataset.id)?null:el.dataset.id; $('#readingList').innerHTML=readingListHTML(); return; }
